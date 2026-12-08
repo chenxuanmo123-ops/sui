@@ -15,6 +15,7 @@
     "evaluate:model": "node tests/evaluation/capture-model-cli.mjs",
     "test:production": "node tests/production-server-smoke.mjs",
     "verify:public": "node scripts/verify-public.mjs",
+    "flat:audit": "node scripts/flat-audit.mjs",
     "backup": "node scripts/backup.mjs"
   },
   "dependencies": {
