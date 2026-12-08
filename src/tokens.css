@@ -28,6 +28,7 @@
 
   /* primary accent */
   --obs-lime: #f0a03c;
+  --obs-data: #f0a03c; /* legends and data glyphs follow the same mark colour */
   --obs-lime-soft: rgba(240, 160, 60, .12);
   --obs-cyan: #7fcbdd;
   --obs-cyan-soft: rgba(127, 203, 221, .12);
@@ -91,6 +92,25 @@ body {
 .workspace-restoring svg,
 .workspace-restoring .spin {
   color: var(--obs-lime);
+}
+
+/* Result charts must use the same copper mark as the verdict bars. The chart
+   tokens were still hard-coded teal in studio.css and redesign.css, which left
+   one screen with two data colours. Re-point them here instead of editing the
+   legacy layers. */
+.bundle-result .analysis-viz,
+.viz-dialog .analysis-viz,
+.chart-panel .analysis-viz {
+  --viz-grid: var(--obs-line);
+  --viz-axis: var(--obs-faint);
+  --viz-tick: var(--obs-muted);
+  --viz-tick-active: var(--obs-text);
+  --viz-value: var(--obs-text);
+  --viz-band: var(--obs-lime-soft);
+  --viz-mark: var(--obs-lime);
+  --viz-mark-active: #ffc46b;
+  --viz-reference: #a78bfa;
+  --viz-point-ring: var(--obs-void);
 }
 
 /* One primary action colour, in one place. styles.css still paints .primary

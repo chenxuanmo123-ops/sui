@@ -562,7 +562,10 @@ input, select, textarea, .search-input, .result-table-search input {
   align-items: end;
   padding: 18px 2px 24px;
 }
-.verdict-lead { min-width: 0; }
+/* The number is sized from its own column, not the viewport: inside the
+   four-section sheet the column is narrower than the page, and a fixed 7.2vw
+   let a seven-digit value run under the distribution bars. */
+.verdict-lead { min-width: 0; container-type: inline-size; }
 .verdict-tag {
   display: inline-block;
   font-size: 9.5px;
@@ -572,7 +575,7 @@ input, select, textarea, .search-input, .result-table-search input {
 }
 .verdict-number { display: flex; align-items: baseline; gap: 10px; margin: 12px 0 2px; }
 .verdict-number strong {
-  font-size: clamp(54px, 7.2vw, 104px);
+  font-size: clamp(44px, 13cqi, 104px);
   font-weight: 680;
   line-height: .88;
   letter-spacing: -.05em;

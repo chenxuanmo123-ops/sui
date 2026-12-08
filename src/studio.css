@@ -1229,10 +1229,7 @@
 .viz-dialog .data-chart text { font-size: 12px; }
 .chart-panel .data-chart polyline,
 .bundle-result .data-chart polyline,
-.viz-dialog .data-chart polyline { stroke-width: 3.1; filter: drop-shadow(0 0 5px rgba(240,160,60, .5)); }
-.chart-panel .data-chart circle,
-.bundle-result .data-chart circle,
-.viz-dialog .data-chart circle { filter: drop-shadow(0 0 4px rgba(255,196,107, .55)); }
+.viz-dialog .data-chart polyline { stroke-width: 3.1; }
 .chart-panel .viz-legend span,
 .bundle-result .viz-legend span { color: #cbd9e8; font-size: 12px; }
 .chart-panel .viz-tooltip,
