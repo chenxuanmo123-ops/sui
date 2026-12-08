@@ -291,6 +291,16 @@ input, select, textarea, .search-input, .result-table-search input {
 /* 数据由下方数据带显示，命令条不再重复 */
 .deck-dataset { display: none !important; }
 
+/* The assistant dock narrows .app-body by ~538px, but media queries still see
+   the full viewport, so labels were being clipped inside the bar. Follow the
+   real container: icons only, and let the row scroll if even those do not fit. */
+.app-shell.has-ai-dock .deck-nav-item span { display: none; }
+.app-shell.has-ai-dock .deck-nav-item::before { display: none; }
+.app-shell.has-ai-dock .deck-nav-item { padding: 0 6px; }
+.app-shell.has-ai-dock .deck-nav-group { padding: 0 4px; }
+.app-shell.has-ai-dock .deck-nav { overflow-x: auto; scrollbar-width: none; }
+.app-shell.has-ai-dock .deck-nav::-webkit-scrollbar { display: none; }
+
 @media (max-width: 1400px) { .deck-nav-item::before { display: none; } }
 
 /* Between the full-width desktop bar and a phone, every destination keeps an
