@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, Check, FileSpreadsheet, FileText, LoaderCircle, ScanLine, X } from 'lucide-react';
-import { datasetFromImport, openPDF, prepareTable, suggestHeaderIndex, readCSV, readPDFPage, readWorkbook } from './importers';
+import { datasetFromImport, openImage, openPDF, prepareTable, suggestHeaderIndex, readCSV, readPDFPage, readWorkbook } from './importers';
 import type { ImportDocument, ImportTable, OpenPDF } from './importers';
 import { aiRequest } from './ai';
 import { modelRequest } from './models';
@@ -31,6 +31,9 @@ export default function ImportDialog({ file, models, selected, onSelect, onConfi
         } else if (/\.csv$/i.test(file.name)) {
           const csv = await readCSV(file); if (disposed) return;
           setDoc(csv); resetRange(csv.tables[0]);
+        } else if (/\.(png|jpe?g|webp)$/i.test(file.name)) {
+          const image = await openImage(file); if (disposed) return;
+          setDoc(image); resetRange(image.tables[0]);
         } else {
           const workbook = await readWorkbook(file); if (disposed) return;
           setDoc(workbook); resetRange(workbook.tables[0]);
@@ -78,6 +81,8 @@ export default function ImportDialog({ file, models, selected, onSelect, onConfi
     finally { if (version.current === current) setBusy(''); }
   }
   const isPDF = doc?.format === 'PDF' || /\.pdf$/i.test(file.name), isCSV = doc?.format === 'CSV' || /\.csv$/i.test(file.name);
+  const isImage = doc?.format === 'IMAGE' || /\.(png|jpe?g|webp)$/i.test(file.name);
+  const showOriginal = isPDF || isImage;
   const linesToShow = table ? Array.from(new Set([header, ...Array.from({ length: Math.min(table.lines.length, 50) }, (_, i) => i)])).sort((a, b) => a - b) : [];
   return <dialog ref={ref} className="import-dialog" aria-labelledby="import-title" onCancel={e => { e.preventDefault(); onClose(); }}>
     <header className="import-header"><div className="import-heading-icon">{isPDF ? <FileText size={22} /> : <FileSpreadsheet size={22} />}</div><div><h2 id="import-title">导入预览与核对</h2><p title={file.name}>{file.name} · {(file.size / 1024).toFixed(1)} KB</p></div><button className="icon-button" aria-label="关闭导入预览" onClick={onClose}><X size={20} /></button></header>
@@ -92,14 +97,14 @@ export default function ImportDialog({ file, models, selected, onSelect, onConfi
           <label>数据截止行<input id="import-last-row" type="number" min={header + 2} max={table.lines.length || 1} value={last + 1} disabled={!!busy} onChange={e => { setLast(Math.max(0, Number(e.target.value) - 1)); setConfirmed(false); }} /></label>
           <div className="import-method"><span>读取方式</span><strong>{table.method}</strong></div>
         </div>
-        <div className={'import-preview-grid' + (isPDF ? ' has-document' : '')}>
-          {isPDF && table.image && <section className="document-page"><h3>原始页面 <span>请对照核对</span></h3><img src={table.image} alt={`上传 PDF 的第 ${page} 页原始内容`} /></section>}
+        <div className={'import-preview-grid' + (showOriginal ? ' has-document' : '')}>
+          {showOriginal && table.image && <section className="document-page"><h3>{isImage ? '原始图片' : '原始页面'} <span>请对照核对</span></h3><img src={table.image} alt={isImage ? '上传的原始图片' : `上传 PDF 的第 ${page} 页原始内容`} /></section>}
           <section className="import-table-area"><div className="import-table-title"><h3>提取内容</h3><span>{table.lines.length} 行 · 预览前 50 行</span></div>
             {table.lines.length ? <div className="import-table-scroll"><table><thead><tr><th>原行</th><th>内容（点击可修订）</th></tr></thead><tbody>{linesToShow.map(i => <tr key={i} className={i === header ? 'chosen-header' : i < header || i > last ? 'excluded-row' : ''}><th><button title="用作表头" onClick={() => { setHeader(i); setConfirmed(false); }}>{table.lines[i].sourceRow}{i === header && <small>表头</small>}</button></th><td><div className="import-cell-row">{table.lines[i].cells.map((c, k) => <input key={k} value={c} aria-label={`第${i + 1}行第${k + 1}列`} disabled={!!busy} onChange={e => editCell(i, k, e.target.value)} />)}</div></td></tr>)}</tbody></table></div> : <div className="no-text"><ScanLine size={32} /><h3>这页没有可提取的文字层</h3><p>可能是扫描件或图片。可使用下方视觉模型识别，再对照原页确认。</p></div>}
             {preview.error ? <p className="import-validation" role="status">{preview.error}</p> : <p className="import-valid"><Check size={14} />待导入 {preview.parsed?.rows.length.toLocaleString()} 条记录、{preview.parsed?.headers.length} 个字段</p>}
           </section>
         </div>
-        {isPDF && <section className="vision-panel"><div><ScanLine size={19} /><h3>视觉模型识别当前页</h3><span>用于扫描件、复杂表格或文字分列不佳</span></div><div className="vision-controls"><label className="sr-only" htmlFor="vision-model">视觉识别模型</label><select id="vision-model" value={selected?.id || ''} onChange={e => onSelect(e.target.value)} disabled={!!busy}><option value="" disabled>选择支持图片输入的模型</option>{models.map(m => <option key={m.id} value={m.id}>{m.name} · {m.model}</option>)}</select><button className="secondary" onClick={onConfigure}>配置模型</button><button className="primary" onClick={() => void vision()} disabled={!!busy || !selected || !visionConsent || !table.image}><ScanLine size={16} />识别当前页</button></div><label className="ai-check"><input type="checkbox" checked={visionConsent} disabled={!!busy} onChange={e => setVisionConsent(e.target.checked)} />授权将当前页原图发送给所选模型（可能产生接口费用）</label><p>需要接口支持图像输入。识别结果只作为候选，不自动进入计算；失败会保留文字提取内容。</p></section>}
+        {showOriginal && <section className="vision-panel"><div><ScanLine size={19} /><h3>视觉模型识别{isImage ? '图片' : '当前页'}</h3><span>用于扫描件、复杂表格或文字分列不佳</span></div><div className="vision-controls"><label className="sr-only" htmlFor="vision-model">视觉识别模型</label><select id="vision-model" value={selected?.id || ''} onChange={e => onSelect(e.target.value)} disabled={!!busy}><option value="" disabled>选择支持图片输入的模型</option>{models.map(m => <option key={m.id} value={m.id}>{m.name} · {m.model}</option>)}</select><button className="secondary" onClick={onConfigure}>配置模型</button><button className="primary" onClick={() => void vision()} disabled={!!busy || !selected || !visionConsent || !table.image}><ScanLine size={16} />{isImage ? '识别图片' : '识别当前页'}</button></div><label className="ai-check"><input type="checkbox" checked={visionConsent} disabled={!!busy} onChange={e => setVisionConsent(e.target.checked)} />授权将当前页原图发送给所选模型（可能产生接口费用）</label><p>需要接口支持图像输入。识别结果只作为候选，不自动进入计算；失败会保留文字提取内容。</p></section>}
         <details className="import-warnings" open><summary><AlertTriangle size={15} />需要检查的导入事项（{table.warnings.length}）</summary><ul>{table.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></details>
       </>}
     </div>

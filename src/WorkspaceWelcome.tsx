@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, ArrowUpRight, FileSpreadsheet, FileText, Table2, Upload } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, FileSpreadsheet, FileText, ScanLine, Table2, Upload } from 'lucide-react'
 import { riseIn } from './rise'
 
 type Props = {
@@ -16,6 +16,7 @@ const FORMATS = [
   { accept: '.xlsx,.xls', Icon: FileSpreadsheet, title: 'Excel', detail: '选工作表与表头' },
   { accept: '.csv', Icon: Table2, title: 'CSV', detail: '读取并检查原值' },
   { accept: '.pdf', Icon: FileText, title: 'PDF', detail: '提取表格后核对' },
+  { accept: '.png,.jpg,.jpeg,.webp', Icon: ScanLine, title: '截图', detail: '视觉转录后核对' },
 ]
 
 // Five stages of the same lane the rest of the app follows. The list is not
@@ -55,7 +56,7 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
       <div className="deck-lead">
         <span className="welcome-eyebrow">从一份真实文件开始</span>
         <h1>把数据放进来，<br /><span>从第一个问题开始。</span></h1>
-        <p>拖入一份表格或报告，几秒内完成读取与体检。图表、结论和原始记录互相对应，每个数字都能找到出处。</p>
+        <p>拖入一份表格、报告或表格截图，几秒内完成读取与体检。图表、结论和原始记录互相对应，每个数字都能找到出处。</p>
 
         <dl className="deck-facts">
           <div><dt>单文件上限</dt><dd>30 MB</dd></div>
@@ -67,7 +68,7 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
       <div className="deck-tray">
         <div className="tray-head">
           <span>导入数据</span>
-          <small>CSV · Excel · PDF</small>
+          <small>CSV · Excel · PDF · 截图</small>
         </div>
 
         <div

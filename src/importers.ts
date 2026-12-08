@@ -3,7 +3,7 @@ import type { Dataset, ImportOrigin, Row } from './data';
 
 export type CellLine = { cells: string[]; positions?: number[]; sourceRow: number };
 export type ImportTable = { name: string; lines: CellLine[]; warnings: string[]; page?: number; image?: string; method: string };
-export type ImportDocument = { name: string; hash: string; format: 'XLSX' | 'XLS' | 'PDF' | 'CSV'; tables: ImportTable[]; pageCount?: number; close?: () => void };
+export type ImportDocument = { name: string; hash: string; format: 'XLSX' | 'XLS' | 'PDF' | 'CSV' | 'IMAGE'; tables: ImportTable[]; pageCount?: number; close?: () => void };
 
 export async function fileHash(buffer: ArrayBuffer) {
   const digest = await crypto.subtle.digest('SHA-256', buffer);
@@ -220,6 +220,40 @@ export function prepareTable(table: ImportTable, headerIndex: number, lastIndex:
   if (rows.length > 100000) throw new Error('数据记录超过 100,000 行。');
   return { headers, rows, locations };
 }
+/** A screenshot has no text layer: it must go through the vision model and be
+ * checked against the image. The canvas copy is what gets sent; the hash stays
+ * on the original file so the snapshot still points at the user's bytes. */
+export async function openImage(file: File): Promise<ImportDocument> {
+  const buffer = await file.arrayBuffer();
+  const hash = await fileHash(buffer);
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('图片无法读取，请换一张 PNG / JPG / WebP。'));
+      el.src = url;
+    });
+    const max = 1600;
+    const scale = Math.min(1, max / Math.max(image.naturalWidth || 1, image.naturalHeight || 1));
+    const width = Math.max(1, Math.round((image.naturalWidth || 1) * scale));
+    const height = Math.max(1, Math.round((image.naturalHeight || 1) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('浏览器无法处理这张图片。');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+    const jpeg = canvas.toDataURL('image/jpeg', 0.9);
+    return {
+      name: file.name, hash, format: 'IMAGE', pageCount: 1,
+      tables: [{ name: '图片表格', lines: [], page: 1, image: jpeg, method: '图片 · 等待视觉转录',
+        warnings: ['图片没有文字层，只能由视觉模型转录；转录可能误读数字与表格结构，必须对照原图逐项核对。'] }],
+    };
+  } finally { URL.revokeObjectURL(url); }
+}
+
 export async function datasetFromImport(document: ImportDocument, table: ImportTable, header: number, last: number): Promise<Dataset> {
   const { headers, rows, locations } = prepareTable(table, header, last);
   // Snapshot includes the extraction/mapping, so two tables in one file cannot share an analysis hash.
