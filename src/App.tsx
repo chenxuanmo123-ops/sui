@@ -8,15 +8,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { AlertCircle, ArrowDownToLine, ArrowUpRight, BarChart3, Check, ChevronRight, CircleHelp, Database, FileSpreadsheet, GitBranch, Layers3, ListChecks, LoaderCircle, MessageSquareText, Pencil, Plus, RefreshCcw, Search, Settings2, ShieldCheck, Table2, Trash2, Upload, X, Languages } from 'lucide-react'
 import { BRANCH_TITLE_LIMIT, normalizeBranchTitle, planBranchRemoval, removeBranches, renameBranch } from './branches'
-import DataChart from './DataChart'
-import { chartPNG, chartSVGMarkup, downloadChartPNG } from './chart-image'
+import { chartPNG } from './chart-image'
 import { ExportMenu } from './ExportMenu'
 import { exportResultWorkbook, readableTime, resultCSV } from './export-workbook'
 import { SourceSummary, SourceDetails, SourceEditor } from './DatasetSource'
 import { sourceHTML, sourceInfo } from './provenance'
 import { fileHash } from './importers'
 import { AnalysisResults } from './AnalysisResults'
-import VerdictHero from './VerdictHero'
+import { ResultSheet } from './ResultSheet'
+import { StatusPill } from './ui/StatusPill'
 import type { AnalysisBundle } from './AnalysisResults'
 import { CopyChip } from './ui/CopyChip'
 import PreparationView from './PreparationView'
@@ -48,14 +48,10 @@ import { SAMPLE_DATA_PATH, SAMPLE_DATA_SHA256, SAMPLE_SOURCE_URL, SAMPLE_TITLE }
 import type { Analysis, Dataset, Mapping } from './data'
 import { queryResultRows, sortResultRows } from './result-rows'
 import type { ResultSort } from './result-rows'
-import type { ExploreSpec } from './analytics'
 import { exploreDataset } from './engine'
 import type { CheckupOverrides, CheckupQuestion } from './checkup'
 import { useCheckup } from './useCheckup'
 import FieldRoles from './FieldRoles'
-import InsightBrief from './InsightBrief'
-import NextCuts from './NextCuts'
-import { UnitDeclaration } from './UnitDeclaration'
 import CommandPalette from './CommandPalette'
 import type { CommandAction } from './CommandPalette'
 import EmptyStage from './EmptyStage'
@@ -618,13 +614,6 @@ export default function App() {
   }
   function newAnalysis() { setWorkspaceSection('analysis'); setAnalysisDraft(''); setBundle(null); setInspectorOpen(false); if (dataset) { setAssistantSeed({ question: '', context: '', nonce: Date.now() }); setAssistantOpen(true); } else pickFile(); setActiveId(null); setQuestion(''); setSelectedPoint(''); setError(''); setNotice('已创建空白分析，现有分支保留。'); setView('workspace') }
   function showRows(label: string) { setWorkspaceSection('evidence'); setSelectedPoint(label); setEvidenceTab('rows'); requestAnimationFrame(()=>document.getElementById('evidence')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest' })) }
-  function openInExplore() {
-    if (!dataset || !active || active.mapping.rate || active.mapping.conditions?.length) return
-    const spec: ExploreSpec = { kind: chartKind, x: active.mapping.x, y: numericFields.find(p => p.key !== active.mapping.metric)?.key ?? active.mapping.metric, metric: active.mapping.metric, aggregate: active.mapping.aggregate, filter: active.mapping.filter, value: active.mapping.value, bucket: active.mapping.timeBucket ?? 'none', sort: 'label', limit: 100 }
-    setExploreSession({ datasetHash: dataset.fingerprint, spec, result: null, selected: null })
-    setView('explore')
-    setNotice('已把当前分组、指标与筛选带入探索分析。图表类型、第二维度和排序可在那里调整；重新执行后才会生成结果。')
-  }
   function chartSVG() { const svg = document.querySelector('.chart-panel svg.data-chart') ?? document.querySelector('.bundle-result:not([hidden]) svg.data-chart') ?? document.querySelector('.analysis-bundle svg.data-chart'); return svg?.outerHTML.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ') ?? '' }
   // Bundle results carry their own chart id; manual analysis uses the chart panel.
   function chartNode() { return (document.getElementById('bundle-chart-' + active?.id) ?? document.querySelector('.chart-panel svg.data-chart')) as SVGSVGElement | null }
@@ -635,14 +624,6 @@ export default function App() {
       subtitle: [displayMetric, active.points.length + ' 个分组', active.usedRows.toLocaleString('zh-CN') + ' 条有效记录', dataset ? '数据：' + dataset.title : '', '快照 ' + active.datasetHash.slice(0, 16)].filter(Boolean).join(' · '),
       footnote: '数值来自本地 SQL 计算，未经 AI 生成 · ' + readableTime(active.createdAt),
     }
-  }
-  function chartExportItems() {
-    if (!active) return []
-    const frame = chartFrame()
-    return [
-      { format: 'PNG', label: '图表 PNG', hint: '带标题、指标和数据来源，2× 清晰度', run: () => { const node = chartNode(); if (!node) throw new Error('图表尚未渲染完成，请稍后重试。'); return downloadChartPNG(node, `数鉴-分析${active.id}-图表.png`, 2, frame) } },
-      { format: 'SVG', label: '图表 SVG', hint: '带标题与口径的矢量图，放大不失真', run: () => { const node = chartNode(); if (!node) throw new Error('图表尚未渲染完成，请稍后重试。'); download(chartSVGMarkup(node, frame), 'image/svg+xml', `数鉴-分析${active.id}.svg`); setNotice('当前图表 SVG 已导出：图片顶部带分析标题、指标、记录数与数据快照。') } },
-    ]
   }
   async function exportResultExcel() {
     if (!active) return
@@ -820,19 +801,16 @@ export default function App() {
                 <div className="mapping-bottom"><span>空值不当作 0 · 单位不自动猜测</span><button className="primary" onClick={executeManual} disabled={!dataset || !mapping.metric || loading}><BarChart3 size={16} />按确认口径分析</button></div>
               </section></details>
               {active && <div className="result-checkup-links"><button className="text-button" onClick={backToCheckup}><ListChecks size={15}/>回到数据体检</button><button className="text-button" onClick={()=>setRolesOpen(true)}>纠正字段类型</button><span>结果保留在“分析分支”，切换不会丢失。</span></div>}
-              <div className={"result-stage"+(active?" has-result":"")}>
-                <div className="result-stage-main">
-              {active && <VerdictHero result={active} labels={labels} selected={selectedPoint} onSelect={label=>setSelectedPoint(label)} />}
-              <section className={"panel chart-panel"+(!active?" is-empty":"")}><div className="section-heading"><div><h2>{displayMetric}</h2><p>{active ? `按「${labels.field(active.mapping.x)}」分组 · ${active.mapping.rate ? '计算条件比例（%）' : aggregateNames[active.mapping.aggregate]} · ${active.mapping.value ? `仅看 ${labels.field(active.mapping.filter)} = ${labels.value(active.mapping.filter, active.mapping.value)}` : '全部记录'}${active.mapping.from || active.mapping.to ? ` · ${active.mapping.from || '最早'} 到 ${active.mapping.to || '最晚'}` : ''}` : '完成一次真实计算后，图表和证据会同时出现。'}</p></div><div className="segmented" aria-label="图表类型"><button aria-pressed={chartKind === 'line'} className={chartKind === 'line' ? 'active' : ''} onClick={() => setChartKind('line')}>折线</button><button aria-pressed={chartKind === 'bar'} className={chartKind === 'bar' ? 'active' : ''} onClick={() => setChartKind('bar')}>柱状</button></div></div>
-                {active ? <><div className="chart-meta"><span className="legend"><i />{displayMetric}</span><span>分析 #{active.id} · {active.points.length} 个分组{pending ? ' · 显示上次结果' : ''}</span></div><DataChart points={active.points} metric={displayMetric} unit={active.mapping.unit} kind={chartKind} selected={selectedPoint} onSelect={showRows} facetField={active.mapping.x} exportFrame={chartFrame()} /><div className="chart-bottom"><span>点击数据点查看对应来源记录</span><div className="chart-bottom-actions">{!active.mapping.rate && !active.mapping.conditions?.length && <button className="text-button" onClick={openInExplore} title="带入当前分组、指标与筛选，在散点、热力或表格中继续查看"><Layers3 size={16} />在探索分析中打开<ArrowUpRight size={14} /></button>}<ExportMenu label="导出这张图" title={displayMetric} summary={`${active.points.length} 个分组 · 当前图表视图`} items={chartExportItems()} onError={setNotice} /></div></div><div className="finding"><span><ShieldCheck size={17} />计算结论</span><p>{active.finding}</p><small>有效来源 {active.usedRows} 条；跳过空分组 / 非数值 {active.skipped} 条。字段候选不等同业务语义已自动确认。</small></div></> : <div className="chart-empty"><div className="canvas-emblem"><FileSpreadsheet size={36} strokeWidth={1.3} /><span><Settings2 size={16} /></span></div><span className="empty-kicker">你的数据，你的分析方向</span><h3>{dataset ? (models.ready ? '数据已就绪，先问一个好问题。' : '数据已就绪，可以从字段开始。') : '让一份数据，回答一个真实问题。'}</h3><p>{dataset ? (models.ready ? '在 AI 助手中说明你想解决的问题与业务口径。确认计划后，计算结果将显示在这里。' : '当前站点尚未配置 AI 模型。先选分组与指标做一次真实计算，图表、来源与报告同样可用；配置模型后再让 AI 规划。') : '导入 CSV，告诉 AI 你关心什么。从理解数据到图表与证据，在同一个工作台完成。'}</p><div className="empty-actions">{dataset && !models.ready ? <><button className="primary" onClick={() => setInspectorOpen(true)}><Table2 size={17} />手动选择字段与计算</button><button className="text-button" onClick={() => models.profiles.length ? setAssistantOpen(true) : setShowModels(true)}>{models.profiles.length ? '改用 AI 规划' : '配置分析模型'}<ArrowUpRight size={15} /></button></> : <><button className="primary" onClick={() => dataset ? setAssistantOpen(true) : pickFile()}>{dataset ? <MessageSquareText size={17} /> : <Upload size={17} />}{dataset ? '开始 AI 分析' : '导入我的数据'}</button><button className="text-button" disabled={loading} onClick={() => dataset ? setShowModels(true) : void loadPublicDataset()}>{dataset ? '配置分析模型' : '使用可验证的公开数据'}<ArrowUpRight size={15} /></button></>}</div><div className="canvas-principles"><span><Database size={15} />原始记录保留</span><span><Check size={15} />确认口径后计算</span><span><ShieldCheck size={15} />结论有据可查</span></div></div>}
-              </section>
-                {active && !active.mapping.rate && <UnitDeclaration id={active.id} unit={active.mapping.unit} source={active.unitSource} onSave={unit=>declareUnit(active.id,unit)} />}
-                {active && <InsightBrief result={active} />}
+              {active && dataset ? <section className="analysis-bundle manual-bundle" aria-label="本次分析结果">
+                <header className="bundle-heading"><div><StatusPill tone="ok">分析结果 · 已计算</StatusPill><h2 className="bundle-goal" title={active.question}>{active.question}</h2><p>1 项真实计算 · {dataset.title}</p></div><div className="bundle-heading-actions" /></header>
+                <div className="sheet-stats" role="list" aria-label="本次分析概览">
+                  <div role="listitem"><span>计算任务</span><strong>1<small>项</small></strong></div>
+                  <div role="listitem"><span>有效记录</span><strong>{active.usedRows.toLocaleString()}<small>条</small></strong></div>
+                  <div role="listitem"><span>分组</span><strong>{active.points.length}</strong></div>
+                  <div role="listitem"><span>数据快照</span><strong className="is-mono">{active.datasetHash.slice(0,10)}</strong></div>
                 </div>
-                {active && dataset && <aside className="result-stage-side" aria-label="下一步可以看什么">
-                  <NextCuts dataset={dataset} result={active} overrides={fieldRoles} />
-                </aside>}
-              </div>
+                <div className="result-workspace"><div className="bundle-grid single-result"><ResultSheet result={active} dataset={dataset} overrides={fieldRoles} onEvidence={openAiEvidence} onUnit={declareUnit} /></div></div>
+              </section> : <div className="result-stage"><div className="result-stage-main"><section className="panel chart-panel is-empty"><div className="chart-empty"><div className="canvas-emblem"><FileSpreadsheet size={36} strokeWidth={1.3} /><span><Settings2 size={16} /></span></div><span className="empty-kicker">你的数据，你的分析方向</span><h3>{dataset ? (models.ready ? '数据已就绪，先问一个好问题。' : '数据已就绪，可以从字段开始。') : '让一份数据，回答一个真实问题。'}</h3><p>{dataset ? (models.ready ? '在 AI 助手中说明你想解决的问题与业务口径。确认计划后，计算结果将显示在这里。' : '当前站点尚未配置 AI 模型。先选分组与指标做一次真实计算，图表、来源与报告同样可用；配置模型后再让 AI 规划。') : '导入 CSV，告诉 AI 你关心什么。从理解数据到图表与证据，在同一个工作台完成。'}</p><div className="empty-actions">{dataset && !models.ready ? <><button className="primary" onClick={() => setInspectorOpen(true)}><Table2 size={17} />手动选择字段与计算</button><button className="text-button" onClick={() => models.profiles.length ? setAssistantOpen(true) : setShowModels(true)}>{models.profiles.length ? '改用 AI 规划' : '配置分析模型'}<ArrowUpRight size={15} /></button></> : <><button className="primary" onClick={() => dataset ? setAssistantOpen(true) : pickFile()}>{dataset ? <MessageSquareText size={17} /> : <Upload size={17} />}{dataset ? '开始 AI 分析' : '导入我的数据'}</button><button className="text-button" disabled={loading} onClick={() => dataset ? setShowModels(true) : void loadPublicDataset()}>{dataset ? '配置分析模型' : '使用可验证的公开数据'}<ArrowUpRight size={15} /></button></>}</div><div className="canvas-principles"><span><Database size={15} />原始记录保留</span><span><Check size={15} />确认口径后计算</span><span><ShieldCheck size={15} />结论有据可查</span></div></div></section></div></div>}
               </div></div></div></div></div>}
           </section>
           <section id="workspace-data" className="workspace-section" aria-label="数据预览" hidden={workspaceSection!=='data'}>
