@@ -102,6 +102,12 @@ export function retrieveReferences(files: ReferenceDoc[], query: string, limit =
       const idf = Math.log(1 + (entries.length - df + 0.5) / (df + 0.5))
       score += idf * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * lengths[index] / average))
     }
+    // A paragraph that contains the whole phrase, or most of the query terms,
+    // is more likely to be the one the reader meant. Still lexical matching —
+    // no embeddings and no claim of semantic recall.
+    const matched = terms.reduce((n, term) => n + (frequencies[index].has(term) ? 1 : 0), 0)
+    score *= 0.85 + 0.3 * (matched / terms.length)
+    if (query.trim().length >= 2 && entry.chunk.text.toLowerCase().includes(query.replace(/\s+/g, ' ').trim().toLowerCase())) score += 1.4
     return { ...entry, score }
   }).filter(entry => entry.score >= 1.1).sort((a, b) => b.score - a.score)
   const picked: typeof scored = []

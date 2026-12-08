@@ -12,6 +12,16 @@ const doc = (overrides: Partial<ReferenceDoc> = {}): ReferenceDoc => ({
   ...overrides,
 })
 
+describe('检索排序', () => {
+  it('整句命中与多词覆盖排在前面，仍只做词法匹配', () => {
+    const exact = doc({ id: 'file-exact', name: '比例口径.txt', chunks: [{ text: '分母为零时比例无法计算，应显示无法计算，而不是按零处理。' }] })
+    const scattered = doc({ id: 'file-scatter', name: '杂项笔记.txt', chunks: [{ text: '这里先讲分母，再讨论比例，最后提到计算，但三段意思并不相同。' }] })
+    const hits = retrieveReferences([exact, scattered], '分母为零 比例 无法计算')
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits[0].text).toContain('分母为零时比例无法计算')
+  })
+})
+
 describe('内置知识库', () => {
   it('条目结构有界、键唯一，正文只写方法与口径，不写数据结论', () => {
     const keys = KNOWLEDGE_BASE.entries.map(entry => entry.key)
