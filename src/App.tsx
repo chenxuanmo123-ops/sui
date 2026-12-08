@@ -16,7 +16,9 @@ import { SourceSummary, SourceDetails, SourceEditor } from './DatasetSource'
 import { sourceHTML, sourceInfo } from './provenance'
 import { fileHash } from './importers'
 import { AnalysisResults } from './AnalysisResults'
+import VerdictHero from './VerdictHero'
 import type { AnalysisBundle } from './AnalysisResults'
+import { CopyChip } from './ui/CopyChip'
 import PreparationView from './PreparationView'
 import ExploreView from './ExploreView'
 import type { ExploreSession } from './ExploreView'
@@ -156,7 +158,13 @@ export default function App() {
   const [branchDialog, setBranchDialog] = useState<{ kind: 'rename' | 'delete'; id: number; title: string } | null>(null)
   const [branchTitle, setBranchTitle] = useState('')
   const branchDialogRef = useRef<HTMLDialogElement>(null)
-  const [view, setView] = useState<View>('workspace')
+  const [view, setView] = useState<View>(() => {
+    // Deep link for review passes: /?view=explore jumps straight to a view so
+    // every screen can be opened, screenshotted and checked without clicking.
+    const requested = new URLSearchParams(window.location.search).get('view')
+    const reachable = ['workspace', 'prepare', 'explore', 'compare', 'query', 'source', 'branches']
+    return requested && reachable.includes(requested) ? requested as View : 'workspace'
+  })
   const [workspaceSection, setWorkspaceSection] = useState<'analysis' | 'data' | 'evidence'>('analysis')
   const [fieldsOpen, setFieldsOpen] = useState(false)
   const [analysisDraft, setAnalysisDraft] = useState('')
@@ -214,7 +222,7 @@ export default function App() {
         setHistory(s.history);setActiveId(s.activeId);setMapping(s.mapping);setQuestion(s.question)
         setBundleHistory(s.bundles);bundleRegistry.current=new Map(s.bundles.map(item=>[bundleKey(item),item]))
         setBundle(s.bundles.find(item=>bundleKey(item)===s.currentBundleKey)||null)
-        setChartKind(s.chartKind);setView(s.view);setDataTab(s.dataTab);setInspectorOpen(s.inspectorOpen)
+        setChartKind(s.chartKind);if(!new URLSearchParams(window.location.search).get('view'))setView(s.view);setDataTab(s.dataTab);setInspectorOpen(s.inspectorOpen)
         setExploreSession(s.exploreSession);setCompareSession(s.compareSession)
         setSavedAt(snapshot.savedAt);setSaveState('saved')
         setNotice('已恢复本机数据与 '+s.history.length+' 项计算；未重新调用 AI。未提交的助手草稿和运行中任务不恢复。')
@@ -291,7 +299,7 @@ export default function App() {
     next = { ...next, originalFileHash: next.originalFileHash || next.origin?.fileHash || (!next.preparation ? next.fingerprint : undefined), originalFileName: next.originalFileName || next.title }
     setWorkspaceSection('analysis'); setAnalysisDraft(''); setAssistantOpen(false); setFieldsOpen(false); datasetRef.current = next; setBundle(null); setBundleHistory([]); bundleRegistry.current.clear(); setInspectorOpen(false); setExploreSession(null); setCompareSession(null); setConsoleTable(null); setPreparationHistory([]); setFieldRoles({}); setRolesOpen(false); setQuestionError(null); setRunningQuestion(null); setPendingReplace(null); setShowPage(false); setDataset(next); setMapping(defaultMapping(next, profileDataset(next))); setHistory([]); setActiveId(null)
     setQuestion(next.isPublic ? initialQuestion : ''); setChat([]); setChatInput(''); setSelectedPoint('')
-    setFieldSearch(''); setResultQuery(''); setResultSort('original'); setDataTab('fields'); setEvidenceTab('method'); setView('workspace'); setNotice('数据已读取。请先说明分析目标、业务背景与字段口径。')
+    setFieldSearch(''); setResultQuery(''); setResultSort('original'); setDataTab('fields'); setEvidenceTab('method'); if(!new URLSearchParams(window.location.search).get('view')) setView('workspace'); setNotice('数据已读取。请先说明分析目标、业务背景与字段口径。')
   }
   function loadPublicDataset() {
     if (dataset) { setPendingReplace({ kind: 'public' }); return }
@@ -354,7 +362,26 @@ export default function App() {
     return () => window.clearTimeout(timer)
   }, [loading])
   useEffect(() => () => { request.current++; abort.current?.abort() }, [])
+  // Deep link for demos and screenshots: /?demo=1 loads the bundled sample once
+  // the workspace restore has settled, so a reviewer never has to hunt for a file.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('demo') !== '1') return
+    const timer = window.setTimeout(() => { if (!datasetRef.current) void fetchSampleDataset() }, 1600)
+    return () => window.clearTimeout(timer)
+  }, [])
   useEffect(() => { if (showHelp) helpRef.current?.showModal(); else helpRef.current?.close() }, [showHelp])
+  // /?demo=1&run=1 keeps going: it executes the first aggregate question so the
+  // result board is one link away during a live demo or a screenshot pass.
+  const autoRan = useRef(false)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('demo') !== '1' || params.get('run') !== '1' || autoRan.current) return
+    if (!dataset || bundle || active || computing) return
+    const question = checkup?.questions.find(item => item.execution.kind === 'aggregate')
+    if (!question) return
+    autoRan.current = true
+    void runCheckupQuestion(question)
+  }, [dataset, bundle, active, checkup, computing])
   function pickFile(accept = '.csv,.xlsx,.xls,.pdf') {
     if (!uploadRef.current || loading) return
     uploadRef.current.accept = accept
@@ -712,51 +739,39 @@ export default function App() {
   return <LabelContext.Provider value={labels}><div className={"app-shell"+(studio?" is-studio":"")+(assistantOpen?" has-ai-dock":"")}>
     <a className="skip-link" href="#main">跳转到分析内容</a>
     <input ref={uploadRef} id="file-upload" className="sr-only" aria-label="导入 CSV、Excel 或 PDF 文件" type="file" accept=".csv,.xlsx,.xls,.pdf" onChange={e => void handleFile(e)} />
-    <aside className="app-rail" aria-label="应用导航">
-      <a className="brand" href="#main" onClick={() => setView('workspace')}><span className="brand-mark"><Layers3 size={21}/></span><span><strong>数鉴</strong><small>有据可查的数据分析</small></span></a>
-      <button className="new-analysis primary" onClick={newAnalysis}><Plus size={16}/><span>新建分析</span></button>
-      <nav className="primary-navigation" aria-label="功能导航">
-        {NAV_GROUPS.map(group => <div className="rail-group" key={group.label}>
-          <span className="rail-label">{group.label}</span>
-          {group.items.map(({ key, label, icon: Icon }) => <button key={key} className={'nav-item'+(view===key?' active':'')} aria-label={label} aria-current={view===key?'page':undefined} onClick={()=>setView(key as View)}>
-            <Icon size={16}/><span>{label}</span>{key==='branches'&&history.length>0&&<b>{history.length}</b>}
+    <div className="app-body">
+        <header className="app-deck">
+      <a className="deck-brand" href="#main" onClick={() => setView('workspace')}>
+        <span className="deck-mark"><Layers3 size={18}/></span>
+        <span className="deck-brand-text"><strong>数鉴</strong><small>有据可查</small></span>
+      </a>
+      <button className="deck-new" onClick={newAnalysis}><Plus size={15}/><span>新建分析</span></button>
+      <nav className="deck-nav" aria-label="功能导航">
+        {NAV_GROUPS.map(group => <div className="deck-nav-group" key={group.label}>
+          {group.items.map(({ key, label, icon: Icon }) => <button key={key} className={'deck-nav-item'+(view===key?' active':'')} aria-label={label} title={label} aria-current={view===key?'page':undefined} onClick={()=>setView(key as View)}>
+            <Icon size={15}/><span>{label}</span>{key==='branches'&&history.length>0&&<b>{history.length}</b>}
           </button>)}
         </div>)}
       </nav>
-      <div className="rail-dataset" hidden={!dataset}>
-        <span className="rail-label">当前数据</span>
-        <button className="rail-dataset-name" onClick={() => setView('workspace')} title={dataset?.title}>
-          <FileSpreadsheet size={15}/><span><strong>{dataset?.title}</strong><small>{dataset ? `${dataset.rows.length.toLocaleString()} 行 · ${dataset.headers.length} 字段` : ''}</small></span>
-        </button>
-        <div className="rail-dataset-actions">
-          <button onClick={() => setFieldsOpen(!fieldsOpen)}>字段</button>
-          <button onClick={() => setView('source')}>来源</button>
-          <button onClick={() => pickFile()} disabled={loading}>更换</button>
-        </div>
-      </div>
-      <div className="rail-ai" data-state={models.ready ? (assistantOpen ? 'active' : 'ready') : 'off'} aria-label="AI 助手状态">
-        <span className="rail-ai-dot" />
-        <div className="rail-ai-copy">
-          <strong>{models.ready ? (assistantOpen ? 'AI 助手 · 已展开' : 'AI 助手 · 待命') : 'AI 助手 · 未配置'}</strong>
-          <small>{models.ready ? (models.selected?.name || '已连接模型') : '本地计算与证据仍可用'}</small>
-        </div>
-      </div>
-      <div className="rail-footer">
-        {dataset && <section className={'workspace-storage'+(saveState==='error'?' has-error':'')} aria-label="本机工作区">
-          <div className="storage-line"><span className="storage-state" role="status">{saveState==='saved'?<ShieldCheck size={14}/>:saveState==='pending'||saveState==='saving'?<LoaderCircle size={14} className="spin"/>:<Database size={14}/>}<strong>{saveState==='saved'?'已保存到本机':saveState==='saving'?'正在保存…':saveState==='pending'?'等待保存…':saveState==='error'?'本机保存不可用':'本机工作区'}</strong>{savedAt&&saveState==='saved'&&<time dateTime={savedAt}>{new Date(savedAt).toLocaleTimeString('zh-CN',{hour12:false})}</time>}</span></div>
-          {storageError && <p role="alert">{storageError}</p>}
-          <div className="storage-actions">
-            <details className="storage-details"><summary>说明</summary><p>数据、来源备注与计算记录保存在此浏览器；刷新可恢复，不会因保存而上传。</p></details>
+      <div className="deck-tail">
+        {dataset && <button className="deck-dataset" onClick={()=>setView('workspace')} title={dataset.title}>
+          <FileSpreadsheet size={14}/><span>{dataset.title}</span><small>{dataset.rows.length.toLocaleString()} 行</small>
+        </button>}
+        {dataset && <details className={'deck-save state-'+saveState}>
+          <summary>{saveState==='saved'?<ShieldCheck size={13}/>:saveState==='saving'||saveState==='pending'?<LoaderCircle size={13} className="spin"/>:<Database size={13}/>}<span>{saveState==='saved'?'已存本机':saveState==='saving'?'保存中':saveState==='pending'?'待保存':saveState==='error'?'保存异常':'本机'}</span></summary>
+          <div className="deck-save-body">
+            <p>数据、来源备注与计算记录保存在此浏览器；刷新可恢复，不会因保存而上传。</p>
+            {savedAt && <p className="deck-save-time">最近保存 {new Date(savedAt).toLocaleTimeString('zh-CN',{hour12:false})}</p>}
+            {storageError && <p role="alert">{storageError}</p>}
             {saveState==='error'&&!storageBlocked&&<button onClick={()=>setSaveRetry(value=>value+1)} disabled={clearing}>重试</button>}
             <button onClick={()=>setShowClear(true)} disabled={computing||loading||clearing}>清除本机工作区</button>
           </div>
-        </section>}
+        </details>}
+        <button className="deck-pill" onClick={()=>setCommandOpen(true)} aria-label="打开命令面板"><Search size={14}/><span>命令</span><kbd>Ctrl K</kbd></button>
+        <button className={'deck-pill'+(assistantOpen?' is-on':'')} aria-label={assistantOpen?'收起 AI 分析助手':'打开 AI 分析助手'} aria-expanded={assistantOpen} aria-controls="ai-assistant-window" onClick={()=>setAssistantOpen(!assistantOpen)}><MessageSquareText size={15}/><span>AI 助手</span></button>
+        <button className={'deck-model'+(models.ready?' connected':'')} onClick={()=>setShowModels(true)}><span className="connection-dot"/><span>{models.selected?.name||'连接 AI'}</span><Settings2 size={13}/></button>
+        <button className="deck-icon" aria-label="使用说明" onClick={()=>setShowHelp(true)}><CircleHelp size={16}/></button>
       </div>
-    </aside>
-    <div className="app-body">
-    <header className="app-header">
-      <div className="breadcrumb"><span>数鉴工作台</span><ChevronRight size={14}/><strong>{VIEW_META[view].title}</strong><small>{VIEW_META[view].hint}</small></div>
-      <div className="header-actions"><button className="secondary header-new" onClick={newAnalysis}><Plus size={15}/><span>新建分析</span></button><button className="command-trigger" onClick={()=>setCommandOpen(true)} aria-label="打开命令面板"><Search size={14}/><span>命令</span><kbd>Ctrl K</kbd></button><button className={'assistant-trigger'+(assistantOpen?' is-open':'')} aria-label={assistantOpen?'收起 AI 分析助手':'打开 AI 分析助手'} aria-expanded={assistantOpen} aria-controls="ai-assistant-window" onClick={()=>setAssistantOpen(!assistantOpen)}><MessageSquareText size={17}/><span>AI 助手</span></button><button className="icon-button" aria-label="使用说明" onClick={()=>setShowHelp(true)}><CircleHelp size={18}/></button><button className={'model-trigger'+(models.ready?' connected':'')} onClick={()=>setShowModels(true)}><span className="connection-dot"/><span>{models.selected?.name||'连接 AI'}</span><Settings2 size={14}/></button></div>
     </header>
     <main id="main" className="main" tabIndex={-1}>
       {dataset && <header className="topbar dataset-ribbon"><div className="dataset-ribbon-name"><FileSpreadsheet size={20}/><div className="dataset-name"><strong title={dataset.title}>{dataset.title}</strong><span>{dataset.rows.length.toLocaleString()} 行 · {dataset.headers.length} 个字段</span></div><span className="specimen-state">就绪</span><span className="specimen-fingerprint" title={`数据快照指纹（SHA-256 前 12 位）：${dataset.fingerprint}`}>指纹 {dataset.fingerprint.slice(0, 12)}</span></div><div className="top-actions">{owidLike && <button className="text-button name-toggle" aria-pressed={zhNames} title={zhNames ? '当前显示中文列名；点击切换为原始列名（SQL 与来源快照始终使用原始列名）' : '当前显示原始列名；点击切换为中文列名'} onClick={()=>setZhNames(v=>!v)}><Languages size={16}/>{zhNames ? '中文列名' : '原始列名'}</button>}<button className="text-button" aria-expanded={fieldsOpen} aria-controls="dataset-field-drawer" onClick={()=>setFieldsOpen(!fieldsOpen)}><Table2 size={16}/>字段与质量</button><button className="text-button" onClick={()=>setView('source')}><ShieldCheck size={16}/>来源</button><button className="secondary top-import" onClick={()=>pickFile()} disabled={loading}><Upload size={16}/>更换文件</button><button className="text-button top-public" onClick={()=>void loadPublicDataset()} disabled={loading}>公开数据</button></div></header>}
@@ -807,6 +822,7 @@ export default function App() {
               {active && <div className="result-checkup-links"><button className="text-button" onClick={backToCheckup}><ListChecks size={15}/>回到数据体检</button><button className="text-button" onClick={()=>setRolesOpen(true)}>纠正字段类型</button><span>结果保留在“分析分支”，切换不会丢失。</span></div>}
               <div className={"result-stage"+(active?" has-result":"")}>
                 <div className="result-stage-main">
+              {active && <VerdictHero result={active} labels={labels} selected={selectedPoint} onSelect={label=>setSelectedPoint(label)} />}
               <section className={"panel chart-panel"+(!active?" is-empty":"")}><div className="section-heading"><div><h2>{displayMetric}</h2><p>{active ? `按「${labels.field(active.mapping.x)}」分组 · ${active.mapping.rate ? '计算条件比例（%）' : aggregateNames[active.mapping.aggregate]} · ${active.mapping.value ? `仅看 ${labels.field(active.mapping.filter)} = ${labels.value(active.mapping.filter, active.mapping.value)}` : '全部记录'}${active.mapping.from || active.mapping.to ? ` · ${active.mapping.from || '最早'} 到 ${active.mapping.to || '最晚'}` : ''}` : '完成一次真实计算后，图表和证据会同时出现。'}</p></div><div className="segmented" aria-label="图表类型"><button aria-pressed={chartKind === 'line'} className={chartKind === 'line' ? 'active' : ''} onClick={() => setChartKind('line')}>折线</button><button aria-pressed={chartKind === 'bar'} className={chartKind === 'bar' ? 'active' : ''} onClick={() => setChartKind('bar')}>柱状</button></div></div>
                 {active ? <><div className="chart-meta"><span className="legend"><i />{displayMetric}</span><span>分析 #{active.id} · {active.points.length} 个分组{pending ? ' · 显示上次结果' : ''}</span></div><DataChart points={active.points} metric={displayMetric} unit={active.mapping.unit} kind={chartKind} selected={selectedPoint} onSelect={showRows} facetField={active.mapping.x} exportFrame={chartFrame()} /><div className="chart-bottom"><span>点击数据点查看对应来源记录</span><div className="chart-bottom-actions">{!active.mapping.rate && !active.mapping.conditions?.length && <button className="text-button" onClick={openInExplore} title="带入当前分组、指标与筛选，在散点、热力或表格中继续查看"><Layers3 size={16} />在探索分析中打开<ArrowUpRight size={14} /></button>}<ExportMenu label="导出这张图" title={displayMetric} summary={`${active.points.length} 个分组 · 当前图表视图`} items={chartExportItems()} onError={setNotice} /></div></div><div className="finding"><span><ShieldCheck size={17} />计算结论</span><p>{active.finding}</p><small>有效来源 {active.usedRows} 条；跳过空分组 / 非数值 {active.skipped} 条。字段候选不等同业务语义已自动确认。</small></div></> : <div className="chart-empty"><div className="canvas-emblem"><FileSpreadsheet size={36} strokeWidth={1.3} /><span><Settings2 size={16} /></span></div><span className="empty-kicker">你的数据，你的分析方向</span><h3>{dataset ? (models.ready ? '数据已就绪，先问一个好问题。' : '数据已就绪，可以从字段开始。') : '让一份数据，回答一个真实问题。'}</h3><p>{dataset ? (models.ready ? '在 AI 助手中说明你想解决的问题与业务口径。确认计划后，计算结果将显示在这里。' : '当前站点尚未配置 AI 模型。先选分组与指标做一次真实计算，图表、来源与报告同样可用；配置模型后再让 AI 规划。') : '导入 CSV，告诉 AI 你关心什么。从理解数据到图表与证据，在同一个工作台完成。'}</p><div className="empty-actions">{dataset && !models.ready ? <><button className="primary" onClick={() => setInspectorOpen(true)}><Table2 size={17} />手动选择字段与计算</button><button className="text-button" onClick={() => models.profiles.length ? setAssistantOpen(true) : setShowModels(true)}>{models.profiles.length ? '改用 AI 规划' : '配置分析模型'}<ArrowUpRight size={15} /></button></> : <><button className="primary" onClick={() => dataset ? setAssistantOpen(true) : pickFile()}>{dataset ? <MessageSquareText size={17} /> : <Upload size={17} />}{dataset ? '开始 AI 分析' : '导入我的数据'}</button><button className="text-button" disabled={loading} onClick={() => dataset ? setShowModels(true) : void loadPublicDataset()}>{dataset ? '配置分析模型' : '使用可验证的公开数据'}<ArrowUpRight size={15} /></button></>}</div><div className="canvas-principles"><span><Database size={15} />原始记录保留</span><span><Check size={15} />确认口径后计算</span><span><ShieldCheck size={15} />结论有据可查</span></div></div>}
               </section>
@@ -829,7 +845,7 @@ export default function App() {
             <div className="workspace-section-heading"><div><h2>每个结果，都有计算依据</h2><p>核对执行口径、SQL 与原始记录，再导出证据报告。</p></div><button className="text-button" onClick={()=>setView('source')}><Database size={16}/>数据出处<ChevronRight size={14}/></button></div>
             <aside className="evidence-column" aria-label="分析过程与证据">
               <section className="panel process-panel"><div className="section-heading"><h2>分析执行记录</h2><span className="tag">{active ? `#${active.id}` : '待执行'}</span></div><ol className="process-list">{[{ title: '检查数据', detail: dataset ? `${dataset.rows.length} 行，${dataset.headers.length} 列，保留原始值` : '等待导入', done: !!dataset }, { title: '确认字段口径', detail: active ? `${labels.field(active.mapping.x)} → ${labels.field(active.mapping.metric)}` : '等待选择并执行', done: !!active }, { title: '执行本地计算', detail: active ? `${active.usedRows} 条有效记录 → ${active.points.length} 个分组` : '尚未执行', done: !!active }, { title: '绑定图表与证据', detail: active ? '图表、结论与来源记录共用结果' : '等待真实结果', done: !!active }].map((s, i) => <li key={s.title}><span className={`step-icon ${s.done ? 'done' : ''}`}>{s.done ? <Check size={13} /> : i + 1}</span><div><strong>{s.title}</strong><p>{s.detail}</p></div></li>)}</ol><p className="process-note">此处记录当前计算结果；AI 请求状态与澄清问题见右下角 AI 助手。</p></section>
-              <section id="evidence" className="panel evidence-panel"><div className="section-heading"><h2>证据检查器</h2><ShieldCheck size={18} /></div><div className="tabs" aria-label="证据类型"><button aria-pressed={evidenceTab === 'method'} className={evidenceTab === 'method' ? 'active' : ''} onClick={() => setEvidenceTab('method')}>计算方法</button><button aria-pressed={evidenceTab === 'rows'} className={evidenceTab === 'rows' ? 'active' : ''} onClick={() => setEvidenceTab('rows')}>来源记录</button></div>{active ? <div className="evidence-body">{evidenceTab === 'method' ? <><div className="engine-label">SQLite / sql.js 执行 · 参数化只读 SQL</div><pre className="sql-code">{active.sql}</pre><pre className="sql-code">参数：{JSON.stringify(active.parameters)}</pre><ol className="method-list">{active.operations.map((op, i) => <li key={i}>{op}</li>)}</ol><div className="snapshot"><span>数据 SHA-256</span><code title={active.datasetHash}>{active.datasetHash.slice(0, 16)}…</code><span>计算于 {new Date(active.createdAt).toLocaleTimeString('zh-CN', { hour12: false })}</span></div></> : <><label className="evidence-filter">分组<select value={selectedPoint} onChange={e => setSelectedPoint(e.target.value)}><option value="">全部有效来源</option>{active.points.map(p => <option key={p.label} value={p.label}>{labels.value(active.mapping.x, p.label)}</option>)}</select></label><p className="subtle">共 {scopedRowIds.length} 条，预览前 8 条</p><div className="source-list">{scopedRowIds.slice(0, 8).map(id => <div key={id}><span>{dataset?.origin?.locations[id - 2] || `来源记录 #${dataset?.sourceRecords?.[id - 2] ?? id}`}</span><strong>{labels.value(active.mapping.x, dataset!.rows[id - 2][active.mapping.x])} · {dataset!.rows[id - 2][active.mapping.metric]} {active.mapping.unit}</strong>{active.mapping.filter && <small>{labels.field(active.mapping.filter)} = {labels.value(active.mapping.filter, dataset!.rows[id - 2][active.mapping.filter])}</small>}</div>)}</div><p className="subtle">来源位置随导入方式保留。完整绑定信息可导出报告查看。</p></>}</div> : <div className="small-empty"><ShieldCheck size={23} /><p>执行分析后，检查每个结果的计算方法与来源记录。</p></div>}</section>
+              <section id="evidence" className="panel evidence-panel"><div className="section-heading"><h2>证据检查器</h2><ShieldCheck size={18} /></div><div className="tabs" aria-label="证据类型"><button aria-pressed={evidenceTab === 'method'} className={evidenceTab === 'method' ? 'active' : ''} onClick={() => setEvidenceTab('method')}>计算方法</button><button aria-pressed={evidenceTab === 'rows'} className={evidenceTab === 'rows' ? 'active' : ''} onClick={() => setEvidenceTab('rows')}>来源记录</button></div>{active ? <div className="evidence-body">{evidenceTab === 'method' ? <><div className="engine-label"><span>SQLite / sql.js 执行 · 参数化只读 SQL</span><CopyChip text={active.sql ?? ''} label="复制 SQL" /></div><pre className="sql-code">{active.sql}</pre><pre className="sql-code">参数：{JSON.stringify(active.parameters)}</pre><ol className="method-list">{active.operations.map((op, i) => <li key={i}>{op}</li>)}</ol><div className="snapshot"><span>数据 SHA-256</span><code title={active.datasetHash}>{active.datasetHash.slice(0, 16)}…</code><CopyChip text={active.datasetHash} label="复制哈希" /><span>计算于 {new Date(active.createdAt).toLocaleTimeString('zh-CN', { hour12: false })}</span></div></> : <><label className="evidence-filter">分组<select value={selectedPoint} onChange={e => setSelectedPoint(e.target.value)}><option value="">全部有效来源</option>{active.points.map(p => <option key={p.label} value={p.label}>{labels.value(active.mapping.x, p.label)}</option>)}</select></label><p className="subtle">共 {scopedRowIds.length} 条，预览前 8 条</p><div className="source-list">{scopedRowIds.slice(0, 8).map(id => <div key={id}><span>{dataset?.origin?.locations[id - 2] || `来源记录 #${dataset?.sourceRecords?.[id - 2] ?? id}`}</span><strong>{labels.value(active.mapping.x, dataset!.rows[id - 2][active.mapping.x])} · {dataset!.rows[id - 2][active.mapping.metric]} {active.mapping.unit}</strong>{active.mapping.filter && <small>{labels.field(active.mapping.filter)} = {labels.value(active.mapping.filter, dataset!.rows[id - 2][active.mapping.filter])}</small>}</div>)}</div><p className="subtle">来源位置随导入方式保留。完整绑定信息可导出报告查看。</p></>}</div> : <div className="small-empty"><ShieldCheck size={23} /><p>执行分析后，检查每个结果的计算方法与来源记录。</p></div>}</section>
               <section className="panel followup-panel" hidden={!dataset?.isPublic}><div className="section-heading"><h2>公开数据规则追问</h2><GitBranch size={18} /></div><div className="chat-thread" aria-live="polite">{!chat.length && <p className="subtle">公开数据可追问“改看风能”或“2018—2020 年呢”，继承上一口径并真实重算。</p>}{chat.map((item, i) => <div className="chat-pair" key={i}><p className="user-message">{item.text}</p><p className="agent-message"><span>{item.run ? `规则分析 · #${item.run}` : '未执行计算'}</span>{item.answer}</p></div>)}</div><form className="followup-input" onSubmit={followUp}><label className="sr-only" htmlFor="followup">输入追问</label><input id="followup" value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder={active ? '改看风能' : '先完成一次分析'} disabled={!active} /><button className="primary icon-only" type="submit" aria-label="发送追问" disabled={!active || !chatInput.trim() || loading}><ArrowUpRight size={18} /></button></form></section>
               <ExportMenu variant="panel" label="导出" title="这份分析与证据" summary="报告可独立打开；SQL 包可在本机复跑并核对数字。" items={[{ format: 'HTML', label: '导出证据报告', hint: '单文件，内嵌图表与来源记录，离线可看', run: exportReport, disabled: !active, disabledHint: '先执行一次分析' }, { format: 'ZIP', label: '导出可复现 SQL 包', hint: '清洗后数据、SQL、预期结果与本地复跑脚本', run: exportReproBundle, disabled: !active, disabledHint: '先执行一次分析' }]} onError={setNotice} />
             </aside>

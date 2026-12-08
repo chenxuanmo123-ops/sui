@@ -1,0 +1,375 @@
+/* ============================================================================
+   全局扁平层：把上面审计出的 183 条圆角规则统一压平。
+   来源：对 src/*.css 的 border-radius ≥ 8px 规则做机器扫描后生成，不是手写补丁。
+   保留圆形元素（dot/avatar/logo/mark 等）不动。
+   改动任何源 CSS 后运行 npm run flat:audit：新增的圆角规则会列出来，补齐后再看是否还有报错。
+   ========================================================================== */
+
+.ai-reference-count { border-radius: 0 !important; }
+.ai-web-error { border-radius: 0 !important; }
+.ai-web-note { border-radius: 0 !important; }
+.ai-web-results article { border-radius: 0 !important; }
+.analysis-thread { border-radius: 0 !important; }
+.analysis-thread-items button { border-radius: 0 !important; }
+.answerable-questions { border-radius: 0 !important; }
+.app-error { border-radius: 0 !important; }
+.app-rail .rail-dataset { border-radius: 0 !important; }
+.assistant-launcher { border-radius: 0 !important; }
+.assistant-window { border-radius: 0 !important; }
+.assistant-window .ai-agent-tabs { border-radius: 0 !important; }
+.assistant-window .ai-agent-tabs button { border-radius: 0 !important; }
+.assistant-window .ai-analysis-empty { border-radius: 0 !important; }
+.assistant-window .ai-composer { border-radius: 0 !important; }
+.assistant-window .ai-composer textarea { border-radius: 0 !important; }
+.assistant-window .ai-msg { border-radius: 0 !important; }
+.assistant-window .ai-next button { border-radius: 0 !important; }
+.assistant-window .ai-starters button { border-radius: 0 !important; }
+.assistant-window .ai-tab-count { border-radius: 0 !important; }
+.assistant-window .ai-workbench .ai-history { border-radius: 0 !important; }
+.assistant-window .ai-workbench .ai-questions { border-radius: 0 !important; }
+.assistant-window .ai-workbench .ai-tasks li { border-radius: 0 !important; }
+.assistant-window, .assistant-window.is-docked { border-radius: 0 !important; }
+.assistant-window.expanded { border-radius: 0 !important; }
+.assistant-window.is-docked:not(.expanded), .is-studio .assistant-window.is-docked:not(.expanded) { border-radius: 0 !important; }
+.branch-panel .branch-row { border-radius: 0 !important; }
+.bundle-result { border-radius: 0 !important; }
+.bundle-result .group-shortcuts button { border-radius: 0 !important; }
+.bundle-result .result-detail .group-context-empty { border-radius: 0 !important; }
+.bundle-result .result-detail .selected-group { border-radius: 0 !important; }
+.bundle-result .segmented { border-radius: 0 !important; }
+.canvas-data-preview { border-radius: 0 !important; }
+.canvas-emblem { border-radius: 0 !important; }
+.canvas-emblem > span { border-radius: 0 !important; }
+.chart-panel { border-radius: 0 !important; }
+.chart-panel .viz-display > div { border-radius: 0 !important; }
+.chart-panel .viz-plot, .bundle-result .viz-plot, .viz-dialog .viz-plot { border-radius: 0 !important; }
+.checkup-error { border-radius: 0 !important; }
+.checkup-role-counts { border-radius: 0 !important; }
+.checkup-verdict { border-radius: 0 !important; }
+.checkup-warnings { border-radius: 0 !important; }
+.command-panel { border-radius: 0 !important; }
+.composer-entry .primary { border-radius: 0 !important; }
+.composer-entry textarea { border-radius: 0 !important; }
+.core-panel { border-radius: 0 !important; }
+.data-summary { border-radius: 0 !important; }
+.dataset-name .file-icon { border-radius: 0 !important; }
+.dataset-orientation { border-radius: 0 !important; }
+.dataset-source-note { border-radius: 0 !important; }
+.document-page { border-radius: 0 !important; }
+.empty-stage { border-radius: 0 !important; }
+.empty-stage-actions .primary, .empty-stage-actions .secondary { border-radius: 0 !important; }
+.empty-stage-kicker { border-radius: 0 !important; }
+.empty-stage-steps li { border-radius: 0 !important; }
+.evidence-panel .sql-code { border-radius: 0 !important; }
+.execution-progress { border-radius: 0 !important; }
+.explore-trend { border-radius: 0 !important; }
+.export-panel { border-radius: 0 !important; }
+.export-popover { border-radius: 0 !important; }
+.feature-icon { border-radius: 0 !important; }
+.field-role-choose select { border-radius: 0 !important; }
+.file-dropzone { border-radius: 0 !important; }
+.file-dropzone .primary { border-radius: 0 !important; }
+.format-icon { border-radius: 0 !important; }
+.format-options { border-radius: 0 !important; }
+.format-options button { border-radius: 0 !important; }
+.help-dialog { border-radius: 0 !important; }
+.icon-button { border-radius: 0 !important; }
+.import-dialog { border-radius: 0 !important; }
+.import-error { border-radius: 0 !important; }
+.import-heading-icon { border-radius: 0 !important; }
+.import-origin { border-radius: 0 !important; }
+.import-progress { border-radius: 0 !important; }
+.import-table-area { border-radius: 0 !important; }
+.import-warnings { border-radius: 0 !important; }
+.ingest-card { border-radius: 0 !important; }
+.ingest-track { border-radius: 0 !important; }
+.initial-analysis { border-radius: 0 !important; }
+.initial-directions button { border-radius: 0 !important; }
+.initial-icon { border-radius: 0 !important; }
+.initial-options textarea { border-radius: 0 !important; }
+.initial-risks article { border-radius: 0 !important; }
+.initial-understanding { border-radius: 0 !important; }
+.investigation-composer { border-radius: 0 !important; }
+.is-studio .assistant-window.is-docked:not(.expanded) { border-radius: 0 !important; }
+.loading-indicator { border-radius: 0 !important; }
+.manual-mapping { border-radius: 0 !important; }
+.mapping-panel { border-radius: 0 !important; }
+.model-dialog { border-radius: 0 !important; }
+.model-symbol { border-radius: 0 !important; }
+.model-trigger { border-radius: 0 !important; }
+.nav-item { border-radius: 0 !important; }
+.panel { border-radius: 0 !important; }
+.primary { border-radius: 0 !important; }
+.primary-navigation .nav-item b { border-radius: 0 !important; }
+.quality-overview article { border-radius: 0 !important; }
+.question-card { border-radius: 0 !important; }
+.question-kind { border-radius: 0 !important; }
+.question-panel { border-radius: 0 !important; }
+.rail-ai { border-radius: 0 !important; }
+.report-action .secondary { border-radius: 0 !important; }
+.result-checkup-links { border-radius: 0 !important; }
+.result-data-details { border-radius: 0 !important; }
+.result-data-details .bundle-table { border-radius: 0 !important; }
+.result-stage-main .insight-section, .result-stage-main .insight-section.is-meaning, .result-stage-main .insight-section.is-limit { border-radius: 0 !important; }
+.result-stage-side { border-radius: 0 !important; }
+.result-stage-side .panel { border-radius: 0 !important; }
+.result-stage.has-result .chart-panel { border-radius: 0 !important; }
+.result-stage.has-result .chart-panel .section-heading .segmented { border-radius: 0 !important; }
+.result-stage.has-result .finding { border-radius: 0 !important; }
+.result-stage.has-result .next-cut-list button { border-radius: 0 !important; }
+.result-stage.has-result .next-cuts { border-radius: 0 !important; }
+.result-stage.has-result .unit-declaration-heading span { border-radius: 0 !important; }
+.result-workspace.has-rail .result-navigation button { border-radius: 0 !important; }
+.review-facts { border-radius: 0 !important; }
+.review-facts > span { border-radius: 0 !important; }
+.review-fields { border-radius: 0 !important; }
+.review-intro { border-radius: 0 !important; }
+.review-intro-actions .secondary { border-radius: 0 !important; }
+.secondary { border-radius: 0 !important; }
+.selected-group { border-radius: 0 !important; }
+.sheet-jump button { border-radius: 0 !important; }
+.sidebar-dataset { border-radius: 0 !important; }
+.source-editor { border-radius: 0 !important; }
+.sql-chart-empty { border-radius: 0 !important; }
+.sql-dictionary { border-radius: 0 !important; }
+.sql-editor { border-radius: 0 !important; }
+.sql-head { border-radius: 0 !important; }
+.sql-idle { border-radius: 0 !important; }
+.sql-join-card { border-radius: 0 !important; }
+.sql-no-rows { border-radius: 0 !important; }
+.sql-result { border-radius: 0 !important; }
+.sql-result-chart { border-radius: 0 !important; }
+.sql-scope-switch { border-radius: 0 !important; }
+.sql-search { border-radius: 0 !important; }
+.sql-table-wrap { border-radius: 0 !important; }
+.sql-warning { border-radius: 0 !important; }
+.stage-readout { border-radius: 0 !important; }
+.task-status { border-radius: 0 !important; }
+.unit-declaration-heading span { border-radius: 0 !important; }
+.upload-symbol { border-radius: 0 !important; }
+.vision-panel { border-radius: 0 !important; }
+.viz-dialog { border-radius: 0 !important; }
+.viz-tooltip { border-radius: 0 !important; }
+.welcome-eyebrow { border-radius: 0 !important; }
+.welcome-features article { border-radius: 0 !important; }
+.welcome-steps li { border-radius: 0 !important; }
+.workflow-strip { border-radius: 0 !important; }
+.workspace-clear-dialog { border-radius: 0 !important; }
+.workspace-storage { border-radius: 0 !important; }
+.workspace-welcome { border-radius: 0 !important; }
+/* ---------- alert surfaces still painted with the light paper palette ---------- Error and warning blocks are the one place the deck still opens a white/pink hole: `.ai-error` and `.ai-warning` (styles.css) are light-pink and light-amber sheets, and only `.initial-analysis .ai-error` had been retuned. The same leak fires in the SQL console, 探索分析, 对比诊断, 数据处理, the assistant console and the header banner — all of them mid-use, which is exactly when a bright block looks like a broken panel. Retint them to the fail/warn endpoints of the --obs-* scale, keeping the same tinted-fill + hairline-border shape the assistant already uses for `.ai-web-error`. */ .ai-error, .ai-warning { border-radius: 0 !important; }
+/* ---------- assistant console ---------- */ .assistant-window, .assistant-window.is-docked, .assistant-window.expanded, .assistant-window:not(.is-docked):not(.expanded) { border-radius: 0 !important; }
+/* ---------- empty analysis stage ---------- The pre-analysis deck used to fall through to the light "paper" card from the earliest sheets, which read as a white hole in the dark console. It now sits on the same deck as the charts, with the orange signal reserved for the data story rather than the chrome. */ .chart-empty { border-radius: 0 !important; }
+/* ---------- manual setup and first-pass inspection ---------- */ .initial-analysis { border-radius: 0 !important; }
+/* ---------- shared no-real-data stage ---------- */ .empty-stage { border-radius: 0 !important; }
+/* ---------- welcome: command deck ---------- */ .workspace-welcome { border-radius: 0 !important; }
+/* ---------- welcome: the observation deck ---------- */ .workspace-welcome { border-radius: 0 !important; }
+/* 筛选提示与失败恢复：styles.css 仍是奶油底，这里改为深色琥珀提示条。 */ .assistant-window .ai-workbench .ai-execution-warnings { border-radius: 0 !important; }
+/* 通用知识回答：蓝色提示块，与口径问题、计算结果区分。 */ .assistant-window .ai-workbench .ai-knowledge { border-radius: 0 !important; }
+/* compact variant: sits inside an existing dark panel */ .empty-stage.is-compact { border-radius: 0 !important; }
+/* comparison readouts stay on the dark deck */ .quality-overview article { border-radius: 0 !important; }
+/* empty query state: an idle observation screen before any real computation */ .core-panel.exploration-empty { border-radius: 0 !important; }
+/* evidence, execution log and data preview: lit specimen plates */ .process-panel, .evidence-panel, .data-panel { border-radius: 0 !important; }
+/* export block: a compact console beside the evidence plate */ .report-action { border-radius: 0 !important; }
+/* idle result stage */ .sql-idle { border-radius: 0 !important; }
+/* intake tile */ .intake-area { border-radius: 0 !important; }
+/* provenance and branch records: readable specimen plates */ .provenance-panel, .branch-panel { border-radius: 0 !important; }
+/* public-data follow-up stays on the dark deck */ .followup-panel { border-radius: 0 !important; }
+/* Repair suggestions are inspectable before the user authorizes another calculation. */ .ai-repair-changes { border-radius: 0 !important; }
+/* Requests remain visibly actionable, including slower reasoning providers. */ .request-progress { border-radius: 0 !important; }
+/* result side plates that still carried a blue sheet tint */ .selected-group { border-radius: 0 !important; }
+/* review lives in the conversation, not in the trace */ .assistant-window .ai-review { border-radius: 0 !important; }
+/* State pill */ .ui-pill { border-radius: 0 !important; }
+/* The assistant now lives in the header instead of floating over tables and cards. One entry point, no occlusion at any scroll position. */ .assistant-trigger { border-radius: 0 !important; }
+/* the five-part brief, opened up into a wide reading panel */ .result-stage-main .insight-brief { border-radius: 0 !important; }
+/* The light strips that survived the observation deck */ .bundle-result .bundle-formula, .rate-summary { border-radius: 0 !important; }
+/* the raw table stays a lit specimen plate for legibility */ .canvas-data-preview { border-radius: 0 !important; }
+/* The result chart was still inheriting the old light sheet. Keep the same plotting surface, axes and zoom control inside the dark deck. */ .sql-result-chart { border-radius: 0 !important; }
+/* The wait card is 89px of the 515px chat pane. That shrink pushed the thread to 185px and the composer past its own max-height, so the privacy note and the optional-send row disappeared behind an inner scroll for the whole request. Compact it inside the dock; the main workspace keeps the full-size card. */ .assistant-window .ai-workbench > .request-progress { border-radius: 0 !important; }
+/* unit declaration: a quiet inline strip under the plot */ .result-stage.has-result .unit-declaration { border-radius: 0 !important; }
+/* verdict tile */ .checkup-verdict { border-radius: 0 !important; }
+
+/* 投影、发光一并去掉 */
+.ai-reference-count { box-shadow: none !important; }
+.ai-web-error { box-shadow: none !important; }
+.ai-web-note { box-shadow: none !important; }
+.ai-web-results article { box-shadow: none !important; }
+.analysis-thread { box-shadow: none !important; }
+.analysis-thread-items button { box-shadow: none !important; }
+.answerable-questions { box-shadow: none !important; }
+.app-error { box-shadow: none !important; }
+.app-rail .rail-dataset { box-shadow: none !important; }
+.assistant-launcher { box-shadow: none !important; }
+.assistant-window { box-shadow: none !important; }
+.assistant-window .ai-agent-tabs { box-shadow: none !important; }
+.assistant-window .ai-agent-tabs button { box-shadow: none !important; }
+.assistant-window .ai-analysis-empty { box-shadow: none !important; }
+.assistant-window .ai-composer { box-shadow: none !important; }
+.assistant-window .ai-composer textarea { box-shadow: none !important; }
+.assistant-window .ai-msg { box-shadow: none !important; }
+.assistant-window .ai-next button { box-shadow: none !important; }
+.assistant-window .ai-starters button { box-shadow: none !important; }
+.assistant-window .ai-tab-count { box-shadow: none !important; }
+.assistant-window .ai-workbench .ai-history { box-shadow: none !important; }
+.assistant-window .ai-workbench .ai-questions { box-shadow: none !important; }
+.assistant-window .ai-workbench .ai-tasks li { box-shadow: none !important; }
+.assistant-window, .assistant-window.is-docked { box-shadow: none !important; }
+.assistant-window.expanded { box-shadow: none !important; }
+.assistant-window.is-docked:not(.expanded), .is-studio .assistant-window.is-docked:not(.expanded) { box-shadow: none !important; }
+.branch-panel .branch-row { box-shadow: none !important; }
+.bundle-result { box-shadow: none !important; }
+.bundle-result .group-shortcuts button { box-shadow: none !important; }
+.bundle-result .result-detail .group-context-empty { box-shadow: none !important; }
+.bundle-result .result-detail .selected-group { box-shadow: none !important; }
+.bundle-result .segmented { box-shadow: none !important; }
+.canvas-data-preview { box-shadow: none !important; }
+.canvas-emblem { box-shadow: none !important; }
+.canvas-emblem > span { box-shadow: none !important; }
+.chart-panel { box-shadow: none !important; }
+.chart-panel .viz-display > div { box-shadow: none !important; }
+.chart-panel .viz-plot, .bundle-result .viz-plot, .viz-dialog .viz-plot { box-shadow: none !important; }
+.checkup-error { box-shadow: none !important; }
+.checkup-role-counts { box-shadow: none !important; }
+.checkup-verdict { box-shadow: none !important; }
+.checkup-warnings { box-shadow: none !important; }
+.command-panel { box-shadow: none !important; }
+.composer-entry .primary { box-shadow: none !important; }
+.composer-entry textarea { box-shadow: none !important; }
+.core-panel { box-shadow: none !important; }
+.data-summary { box-shadow: none !important; }
+.dataset-name .file-icon { box-shadow: none !important; }
+.dataset-orientation { box-shadow: none !important; }
+.dataset-source-note { box-shadow: none !important; }
+.document-page { box-shadow: none !important; }
+.empty-stage { box-shadow: none !important; }
+.empty-stage-actions .primary, .empty-stage-actions .secondary { box-shadow: none !important; }
+.empty-stage-kicker { box-shadow: none !important; }
+.empty-stage-steps li { box-shadow: none !important; }
+.evidence-panel .sql-code { box-shadow: none !important; }
+.execution-progress { box-shadow: none !important; }
+.explore-trend { box-shadow: none !important; }
+.export-panel { box-shadow: none !important; }
+.export-popover { box-shadow: none !important; }
+.feature-icon { box-shadow: none !important; }
+.field-role-choose select { box-shadow: none !important; }
+.file-dropzone { box-shadow: none !important; }
+.file-dropzone .primary { box-shadow: none !important; }
+.format-icon { box-shadow: none !important; }
+.format-options { box-shadow: none !important; }
+.format-options button { box-shadow: none !important; }
+.help-dialog { box-shadow: none !important; }
+.icon-button { box-shadow: none !important; }
+.import-dialog { box-shadow: none !important; }
+.import-error { box-shadow: none !important; }
+.import-heading-icon { box-shadow: none !important; }
+.import-origin { box-shadow: none !important; }
+.import-progress { box-shadow: none !important; }
+.import-table-area { box-shadow: none !important; }
+.import-warnings { box-shadow: none !important; }
+.ingest-card { box-shadow: none !important; }
+.ingest-track { box-shadow: none !important; }
+.initial-analysis { box-shadow: none !important; }
+.initial-directions button { box-shadow: none !important; }
+.initial-icon { box-shadow: none !important; }
+.initial-options textarea { box-shadow: none !important; }
+.initial-risks article { box-shadow: none !important; }
+.initial-understanding { box-shadow: none !important; }
+.investigation-composer { box-shadow: none !important; }
+.is-studio .assistant-window.is-docked:not(.expanded) { box-shadow: none !important; }
+.loading-indicator { box-shadow: none !important; }
+.manual-mapping { box-shadow: none !important; }
+.mapping-panel { box-shadow: none !important; }
+.model-dialog { box-shadow: none !important; }
+.model-symbol { box-shadow: none !important; }
+.model-trigger { box-shadow: none !important; }
+.nav-item { box-shadow: none !important; }
+.panel { box-shadow: none !important; }
+.primary { box-shadow: none !important; }
+.primary-navigation .nav-item b { box-shadow: none !important; }
+.quality-overview article { box-shadow: none !important; }
+.question-card { box-shadow: none !important; }
+.question-kind { box-shadow: none !important; }
+.question-panel { box-shadow: none !important; }
+.rail-ai { box-shadow: none !important; }
+.report-action .secondary { box-shadow: none !important; }
+.result-checkup-links { box-shadow: none !important; }
+.result-data-details { box-shadow: none !important; }
+.result-data-details .bundle-table { box-shadow: none !important; }
+.result-stage-main .insight-section, .result-stage-main .insight-section.is-meaning, .result-stage-main .insight-section.is-limit { box-shadow: none !important; }
+.result-stage-side { box-shadow: none !important; }
+.result-stage-side .panel { box-shadow: none !important; }
+.result-stage.has-result .chart-panel { box-shadow: none !important; }
+.result-stage.has-result .chart-panel .section-heading .segmented { box-shadow: none !important; }
+.result-stage.has-result .finding { box-shadow: none !important; }
+.result-stage.has-result .next-cut-list button { box-shadow: none !important; }
+.result-stage.has-result .next-cuts { box-shadow: none !important; }
+.result-stage.has-result .unit-declaration-heading span { box-shadow: none !important; }
+.result-workspace.has-rail .result-navigation button { box-shadow: none !important; }
+.review-facts { box-shadow: none !important; }
+.review-facts > span { box-shadow: none !important; }
+.review-fields { box-shadow: none !important; }
+.review-intro { box-shadow: none !important; }
+.review-intro-actions .secondary { box-shadow: none !important; }
+.secondary { box-shadow: none !important; }
+.selected-group { box-shadow: none !important; }
+.sheet-jump button { box-shadow: none !important; }
+.sidebar-dataset { box-shadow: none !important; }
+.source-editor { box-shadow: none !important; }
+.sql-chart-empty { box-shadow: none !important; }
+.sql-dictionary { box-shadow: none !important; }
+.sql-editor { box-shadow: none !important; }
+.sql-head { box-shadow: none !important; }
+.sql-idle { box-shadow: none !important; }
+.sql-join-card { box-shadow: none !important; }
+.sql-no-rows { box-shadow: none !important; }
+.sql-result { box-shadow: none !important; }
+.sql-result-chart { box-shadow: none !important; }
+.sql-scope-switch { box-shadow: none !important; }
+.sql-search { box-shadow: none !important; }
+.sql-table-wrap { box-shadow: none !important; }
+.sql-warning { box-shadow: none !important; }
+.stage-readout { box-shadow: none !important; }
+.task-status { box-shadow: none !important; }
+.unit-declaration-heading span { box-shadow: none !important; }
+.upload-symbol { box-shadow: none !important; }
+.vision-panel { box-shadow: none !important; }
+.viz-dialog { box-shadow: none !important; }
+.viz-tooltip { box-shadow: none !important; }
+.welcome-eyebrow { box-shadow: none !important; }
+.welcome-features article { box-shadow: none !important; }
+.welcome-steps li { box-shadow: none !important; }
+.workflow-strip { box-shadow: none !important; }
+.workspace-clear-dialog { box-shadow: none !important; }
+.workspace-storage { box-shadow: none !important; }
+.workspace-welcome { box-shadow: none !important; }
+/* ---------- alert surfaces still painted with the light paper palette ---------- Error and warning blocks are the one place the deck still opens a white/pink hole: `.ai-error` and `.ai-warning` (styles.css) are light-pink and light-amber sheets, and only `.initial-analysis .ai-error` had been retuned. The same leak fires in the SQL console, 探索分析, 对比诊断, 数据处理, the assistant console and the header banner — all of them mid-use, which is exactly when a bright block looks like a broken panel. Retint them to the fail/warn endpoints of the --obs-* scale, keeping the same tinted-fill + hairline-border shape the assistant already uses for `.ai-web-error`. */ .ai-error, .ai-warning { box-shadow: none !important; }
+/* ---------- assistant console ---------- */ .assistant-window, .assistant-window.is-docked, .assistant-window.expanded, .assistant-window:not(.is-docked):not(.expanded) { box-shadow: none !important; }
+/* ---------- empty analysis stage ---------- The pre-analysis deck used to fall through to the light "paper" card from the earliest sheets, which read as a white hole in the dark console. It now sits on the same deck as the charts, with the orange signal reserved for the data story rather than the chrome. */ .chart-empty { box-shadow: none !important; }
+/* ---------- manual setup and first-pass inspection ---------- */ .initial-analysis { box-shadow: none !important; }
+/* ---------- shared no-real-data stage ---------- */ .empty-stage { box-shadow: none !important; }
+/* ---------- welcome: command deck ---------- */ .workspace-welcome { box-shadow: none !important; }
+/* ---------- welcome: the observation deck ---------- */ .workspace-welcome { box-shadow: none !important; }
+/* 筛选提示与失败恢复：styles.css 仍是奶油底，这里改为深色琥珀提示条。 */ .assistant-window .ai-workbench .ai-execution-warnings { box-shadow: none !important; }
+/* 通用知识回答：蓝色提示块，与口径问题、计算结果区分。 */ .assistant-window .ai-workbench .ai-knowledge { box-shadow: none !important; }
+/* compact variant: sits inside an existing dark panel */ .empty-stage.is-compact { box-shadow: none !important; }
+/* comparison readouts stay on the dark deck */ .quality-overview article { box-shadow: none !important; }
+/* empty query state: an idle observation screen before any real computation */ .core-panel.exploration-empty { box-shadow: none !important; }
+/* evidence, execution log and data preview: lit specimen plates */ .process-panel, .evidence-panel, .data-panel { box-shadow: none !important; }
+/* export block: a compact console beside the evidence plate */ .report-action { box-shadow: none !important; }
+/* idle result stage */ .sql-idle { box-shadow: none !important; }
+/* intake tile */ .intake-area { box-shadow: none !important; }
+/* provenance and branch records: readable specimen plates */ .provenance-panel, .branch-panel { box-shadow: none !important; }
+/* public-data follow-up stays on the dark deck */ .followup-panel { box-shadow: none !important; }
+/* Repair suggestions are inspectable before the user authorizes another calculation. */ .ai-repair-changes { box-shadow: none !important; }
+/* Requests remain visibly actionable, including slower reasoning providers. */ .request-progress { box-shadow: none !important; }
+/* result side plates that still carried a blue sheet tint */ .selected-group { box-shadow: none !important; }
+/* review lives in the conversation, not in the trace */ .assistant-window .ai-review { box-shadow: none !important; }
+/* State pill */ .ui-pill { box-shadow: none !important; }
+/* The assistant now lives in the header instead of floating over tables and cards. One entry point, no occlusion at any scroll position. */ .assistant-trigger { box-shadow: none !important; }
+/* the five-part brief, opened up into a wide reading panel */ .result-stage-main .insight-brief { box-shadow: none !important; }
+/* The light strips that survived the observation deck */ .bundle-result .bundle-formula, .rate-summary { box-shadow: none !important; }
+/* the raw table stays a lit specimen plate for legibility */ .canvas-data-preview { box-shadow: none !important; }
+/* The result chart was still inheriting the old light sheet. Keep the same plotting surface, axes and zoom control inside the dark deck. */ .sql-result-chart { box-shadow: none !important; }
+/* The wait card is 89px of the 515px chat pane. That shrink pushed the thread to 185px and the composer past its own max-height, so the privacy note and the optional-send row disappeared behind an inner scroll for the whole request. Compact it inside the dock; the main workspace keeps the full-size card. */ .assistant-window .ai-workbench > .request-progress { box-shadow: none !important; }
+/* unit declaration: a quiet inline strip under the plot */ .result-stage.has-result .unit-declaration { box-shadow: none !important; }
+/* verdict tile */ .checkup-verdict { box-shadow: none !important; }

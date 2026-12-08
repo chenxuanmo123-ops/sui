@@ -1,0 +1,110 @@
+/* Single source of truth for colour.
+   Loaded last, so it wins over the eleven earlier :root blocks that each
+   redefined the same six variables. From now on a colour is defined here and
+   nowhere else.
+
+   Decisions:
+   - five-step elevation ladder, neighbouring steps at least ~4% apart in
+     lightness, so "dark on dark" stops reading as one flat sheet;
+   - primary is copper #f0a03c, not blue and not green;
+   - chart hues live in chart-palette.ts and are colour-blind safe. */
+
+:root {
+  color-scheme: dark;
+
+  /* elevation ladder */
+  --obs-void: #08090c;
+  --obs-bg: #0c0f14;
+  --obs-surface: #141922;
+  --obs-surface-2: #1a2029;
+  --obs-glass: rgba(14, 18, 24, .86);
+
+  /* hairlines and type */
+  --obs-line: rgba(240, 244, 250, .1);
+  --obs-line-strong: rgba(240, 244, 250, .18);
+  --obs-text: #f3f5f9;
+  --obs-muted: #b2bac7;
+  --obs-faint: #8a94a3;
+
+  /* primary accent */
+  --obs-lime: #f0a03c;
+  --obs-lime-soft: rgba(240, 160, 60, .12);
+  --obs-cyan: #7fcbdd;
+  --obs-cyan-soft: rgba(127, 203, 221, .12);
+  --obs-mint: #7fcbdd;
+
+  /* status */
+  --obs-verified: #4fd1a5;
+  --obs-warn: #f2c14e;
+  --obs-fail: #ff7a85;
+
+  /* legacy primary token: .primary in styles.css still reads --blue */
+  --blue: #f0a03c;
+  --green: #4fd1a5;
+  --canvas: #0c0f14;
+
+  /* command bar height; the two-row phone layout overrides it in deck.css */
+  --deck-h: 58px;
+
+  /* polish-layer aliases */
+  --ui-surface: rgba(20, 25, 34, .92);
+  --ui-line: rgba(240, 244, 250, .12);
+  --ui-line-strong: rgba(240, 244, 250, .2);
+  --ui-text: #f3f5f9;
+  --ui-muted: #b2bac7;
+  --ui-faint: #8a94a3;
+  --ui-accent: #f0a03c;
+  --ui-ok: #4fd1a5;
+  --ui-warn: #f2c14e;
+}
+
+html:root,
+body {
+  background: var(--obs-void);
+}
+
+::selection {
+  background: rgba(240, 160, 60, .3);
+  color: #fff;
+}
+
+/* The first paint used to be the legacy light screen — white sheet, olive
+   heading — because investigation.css styled .workspace-restoring with
+   --canvas. Anyone opening the app saw a light page for a second, then a dark
+   one. This keeps the boot and restore states on the same deck as the app. */
+.workspace-restoring {
+  min-height: 100dvh;
+  background: var(--obs-void);
+  color: var(--obs-text);
+  font-family: var(--obs-mono);
+}
+
+.workspace-restoring h1 {
+  color: var(--obs-text);
+  letter-spacing: .01em;
+}
+
+.workspace-restoring p {
+  color: var(--obs-muted);
+}
+
+.workspace-restoring svg,
+.workspace-restoring .spin {
+  color: var(--obs-lime);
+}
+
+/* One primary action colour, in one place. styles.css still paints .primary
+   with var(--blue) and a hard-coded blue hover; both are re-pointed here so a
+   future palette change does not need a sweep over every layer. */
+.primary {
+  background: var(--blue);
+  color: #1a1206;
+}
+.primary:hover:not(:disabled) {
+  background: #d98a2b;
+}
+.primary:disabled {
+  background: rgba(240, 160, 60, .34);
+  color: rgba(26, 18, 6, .62);
+}
+

@@ -17,6 +17,10 @@ import './redesign.css'
 import './studio.css'
 import './motion.css'
 import './agent.css'
+import './polish.css'
+import './tokens.css'
+import './deck.css'
+import './flat.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
