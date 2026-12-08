@@ -97,6 +97,58 @@ export async function aiRequest<T>(path: string, body: unknown, signal: AbortSig
     throw error;
   }
 }
+/** Streamed concept answer. It never receives the dataset and is labelled in the
+ * UI as general knowledge, so it cannot be mistaken for a computed result. */
+export async function askStream(question: string, context: string, provider: Record<string, unknown>, signal: AbortSignal, onDelta: (text: string) => void): Promise<{ model?: string; providerName?: string }> {
+  let response: Response;
+  try {
+    response = await fetch('/api/ai/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+      body: JSON.stringify({ ...provider, question, context }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(195000)]),
+    });
+  } catch (error) {
+    if (signal.aborted) throw new Error('请求已取消。');
+    if (error instanceof DOMException && error.name === 'TimeoutError') throw new Error('模型等待超时，请重试或切换更快的模型。');
+    throw new Error('AI 分析服务连接中断，请检查网络或联系部署者检查服务状态。本地数据处理、统计和图表仍可使用。');
+  }
+  if (!response.ok) {
+    let message = 'AI 服务请求失败（HTTP ' + response.status + '）';
+    try { const body = await response.json(); if (body?.error) message = body.error; } catch { /* keep the status message */ }
+    throw new Error(message);
+  }
+  if (!response.body) throw new Error('AI 分析接口没有返回可读取的内容。');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '', failure = '', meta: { model?: string; providerName?: string } = {};
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data) continue;
+        let event: { delta?: string; error?: string; done?: boolean; model?: string; providerName?: string };
+        try { event = JSON.parse(data); } catch { continue; }
+        if (event.error) failure = event.error;
+        else if (typeof event.delta === 'string') onDelta(event.delta);
+        else if (event.done) meta = { model: event.model, providerName: event.providerName };
+      }
+    }
+  } catch (error) {
+    if (signal.aborted) throw new Error('请求已取消。');
+    throw error instanceof Error ? error : new Error('流式响应中断。');
+  } finally { try { reader.releaseLock(); } catch { /* already released */ } }
+  if (failure) throw new Error(failure);
+  return meta;
+}
+
 /** Public background lookup: Wikipedia excerpts only, requested by the user,
  * attributed, and explicitly not evidence about this dataset. */
 export type WebLookupSource = { title: string; extract: string; url: string; pageId: number };

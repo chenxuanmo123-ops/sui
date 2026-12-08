@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { BookOpen, Bot, BrainCircuit, ChevronRight, ExternalLink, FileText, Globe, LoaderCircle, MessageSquareText, Settings2, Sparkles, X } from 'lucide-react';
-import { aiRequest, appendHistory, buildHistoryTurn, datasetContext, evidenceFacts, inspectPlanFilters, isHeatmapTask, isPieTask, isScatterTask, mergeRepairPlan, mergeExecution, planForReview, webLookupRequest } from './ai';
+import { aiRequest, appendHistory, askStream, buildHistoryTurn, datasetContext, evidenceFacts, inspectPlanFilters, isHeatmapTask, isPieTask, isScatterTask, mergeRepairPlan, mergeExecution, planForReview, webLookupRequest } from './ai';
 import type { ConfirmedRoles, ExecutionOptions, HistoryTurn, KnowledgeAnswer, Task, TaskProgress, Fact, PlanExecution, PlanResponse, Review, ReviewResponse, WebLookupResponse } from './ai';
 import { REFERENCE_LIMITS, readReferenceFile, referenceKey, referenceQuery, retrieveReferences } from './references';
 import { KNOWLEDGE_BASE } from './knowledge';
@@ -99,6 +99,11 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const [lookupError, setLookupError] = useState('');
   const [lookupBusy, setLookupBusy] = useState(false);
   const lookupController = useRef<AbortController | null>(null);
+  const [askText, setAskText] = useState('');
+  const [askQuestion, setAskQuestion] = useState('');
+  const [askError, setAskError] = useState('');
+  const [askBusy, setAskBusy] = useState(false);
+  const askController = useRef<AbortController | null>(null);
   const [referenceDocs, setReferenceDocs] = useState<ReferenceDoc[]>([]);
   const [referenceError, setReferenceError] = useState('');
   const [referenceBusy, setReferenceBusy] = useState(false);
@@ -146,11 +151,27 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       if (lookupController.current === local) setLookupBusy(false);
     }
   }
+  async function askConcept() {
+    const query = goal.trim();
+    if (!query || askBusy || !!busy || !ready) return;
+    askController.current?.abort();
+    const local = new AbortController();
+    askController.current = local;
+    setAskQuestion(query); setAskText(''); setAskError(''); setAskBusy(true); setView('chat');
+    try {
+      await askStream(query, context, providerBody, local.signal, delta => { if (!local.signal.aborted) setAskText(text => text + delta); });
+    } catch (error) {
+      if (!local.signal.aborted) setAskError(error instanceof Error ? error.message : '概念问答失败');
+    } finally {
+      if (askController.current === local) { setAskBusy(false); askController.current = null; }
+    }
+  }
   useEffect(() => {
     setTaskProgress({}); setResumePending(false); setStopping(false);
     version.current++; controller.current?.abort(); setBusy(''); setPlanned(null); setReview(null); setReviewReferences([]); setReferenceDocs([]); setReferenceError(''); setFacts([]); setRunIds([]); setRunTaskIds([]); setExecutionFailures([]); setRunResults([]); setHasExecuted(false); setRepairRounds(0); setPendingTaskIds(null); setRepairChanges([]); setEvents([]); setError(''); setConfirmed(false); setGoal(''); setContext(''); setScope(undefined); setHistory([]); historyRun.current = '';
     setView('chat'); setAskedQuestion(''); setAutoAsk(null);
     lookupController.current?.abort(); setLookup(null); setLookupError(''); setLookupBusy(false);
+    askController.current?.abort(); setAskText(''); setAskQuestion(''); setAskError(''); setAskBusy(false);
   }, [dataset?.fingerprint, dataset?.loadedAt]);
   useEffect(() => {
     setConfirmed(false);
@@ -249,6 +270,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     runKey.current = crypto.randomUUID();
     setAskedQuestion(asked);
     setTaskProgress({}); setResumePending(false); setStopping(false);
+    askController.current?.abort(); setAskBusy(false);
     controller.current?.abort(); const c = new AbortController(); controller.current = c;
     setBusy('plan'); setError(''); setReview(null); setReviewReferences([]); setFacts([]); setRunIds([]); setRunTaskIds([]); setExecutionFailures([]); setRunResults([]); setHasExecuted(false); setRepairRounds(0); setPendingTaskIds(null); setRepairChanges([]); setPlanned(null); setConfirmed(false);
     const roleCount = Object.keys(confirmedRoles ?? {}).length;
@@ -476,6 +498,15 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             <div className="ai-result-links">{runIds.map((id, i) => <button className="secondary" key={id} onClick={() => onEvidence(id)}>{p?.tasks.find(task => task.id === runTaskIds[i])?.title ?? '计算结果'}<ChevronRight size={14} /></button>)}</div>
             {!review && !busy && <button className="text-button" onClick={retryReview} disabled={stale}>重试 AI 解读（不重复计算）</button>}
           </article>}
+          {(askBusy || askText || askError) && <article className="ai-msg ai-msg-assistant ai-ask">
+            <div className="ai-msg-meta"><BookOpen size={14} />通用知识 · 不来自当前数据</div>
+            {askQuestion && <p className="ai-msg-note">问：{askQuestion}</p>}
+            {askError
+              ? <p role="alert" className="ai-web-error">{askError}</p>
+              : <p className="ai-ask-text">{askText}{askBusy && <span className="stream-caret" aria-hidden="true" />}</p>}
+            {askBusy && <div className="ai-msg-actions"><button className="text-button" type="button" onClick={() => askController.current?.abort()}>停止生成</button></div>}
+            <p className="ai-msg-note">这是概念与方法说明：不接触你的数据、不参与计算，也不能作为计算证据。</p>
+          </article>}
           {(lookup || lookupError) && <article className="ai-msg ai-msg-assistant ai-web">
             <div className="ai-msg-meta"><Globe size={14} />{lookup ? '公开网页资料 · ' + lookup.source : '联网查询未完成'}</div>
             {lookupError && <p className="ai-web-error" role="alert">{lookupError}</p>}
@@ -500,7 +531,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             {profiles.length > 0 ? <div className="ai-connection"><span className="service-state">{status}</span><label>当前模型<select aria-label="分析模型" value={providerId} onChange={e => onSelect(e.target.value)} disabled={!!busy}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}</select></label>{selected?.source === 'browser' && !ready && <button type="button" className="text-button" onClick={onConfigure}>补填 API Key 后开始分析</button>}</div> : <button className="connect-prompt" type="button" onClick={onConfigure}><Settings2 size={16} /><span>连接你的 AI 模型<small>填写 API 地址、密钥和模型 ID</small></span><ChevronRight size={17} /></button>}
             <label htmlFor="analysis-goal" className="sr-only">分析目标</label>
             <textarea id="analysis-goal" disabled={!!busy} rows={2} maxLength={3000} value={goal} onChange={e => { setGoal(e.target.value); setConfirmed(false); }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder={'直接问，例如：' + (dataset ? starterQuestions(dataset)[1] : '这份数据整体怎么样？') + '；不指定字段也可以。'} />
-            <div className="ai-actions"><button className="primary" type="submit" disabled={!dataset || loading || !ready || !!busy}>{busy === 'plan' ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy === 'plan' ? 'AI 正在理解目标…' : '与 AI 一起分析'}</button><button className="secondary ai-lookup" type="button" onClick={() => void runLookup()} disabled={!goal.trim() || lookupBusy || !!busy} title="用输入框里的问题联网查询维基百科，只作术语与口径的背景参考，不参与计算">{lookupBusy ? <LoaderCircle className="spin" size={15} /> : <Globe size={15} />}{lookupBusy ? '正在联网查询…' : '联网查术语'}</button>{busy && <button className="secondary" type="button" onClick={cancel} disabled={stopping}>{busy === 'execute' ? (stopping ? '正在停止…' : '停止计算') : '取消请求'}</button>}{!busy && <small>{!dataset ? '请先导入数据或主动选择公开数据。' : 'Enter 发送 · Shift+Enter 换行'}</small>}</div>
+            <div className="ai-actions"><button className="primary" type="submit" disabled={!dataset || loading || !ready || !!busy || askBusy}>{busy === 'plan' ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy === 'plan' ? 'AI 正在理解目标…' : '与 AI 一起分析'}</button><button className="secondary ai-lookup" type="button" onClick={() => void runLookup()} disabled={!goal.trim() || lookupBusy || !!busy} title="用输入框里的问题联网查询维基百科，只作术语与口径的背景参考，不参与计算">{lookupBusy ? <LoaderCircle className="spin" size={15} /> : <Globe size={15} />}{lookupBusy ? '正在联网查询…' : '联网查术语'}</button><button className="secondary ai-ask-button" type="button" onClick={() => void askConcept()} disabled={!goal.trim() || !ready || !!busy || askBusy} title="只回答概念与方法，不接触数据，答案会逐字显示"><BookOpen size={15} />问概念</button>{busy && <button className="secondary" type="button" onClick={cancel} disabled={stopping}>{busy === 'execute' ? (stopping ? '正在停止…' : '停止计算') : '取消请求'}</button>}{!busy && <small>{!dataset ? '请先导入数据或主动选择公开数据。' : 'Enter 发送 · Shift+Enter 换行'}</small>}</div>
             <p className="ai-hint">问题与字段摘要会发送给模型；完整文件不离开浏览器。</p>
             {/* Never force this open: when a plan carries clarifying questions it used
                 to expand on its own, pushing the send row and the privacy note past

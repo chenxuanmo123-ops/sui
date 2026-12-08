@@ -83,6 +83,72 @@ export async function requestModel(provider, { signal, action = 'chat', body, ti
     signal.removeEventListener('abort', forward);
   }
 }
+// Same transport as requestModel, but consumes the provider's SSE stream and
+// hands each text delta to the caller. Used for the plain-text concept answer;
+// structured calls stay non-streaming so their JSON is validated as a whole.
+export async function requestModelStream(provider, { signal, body, timeoutMs = MODEL_TIMEOUT_MS, onText }) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  const forward = () => controller.abort();
+  if (signal.aborted) controller.abort();
+  else signal.addEventListener('abort', forward, { once: true });
+  try {
+    const response = await fetch(normalizeBaseURL(provider.baseURL) + '/chat/completions', {
+      method: 'POST', redirect: 'manual', signal: controller.signal,
+      headers: { Authorization: 'Bearer ' + provider.apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, stream: true }),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel();
+      throw new Error('模型服务返回了重定向（HTTP ' + response.status + '），请核对 API 根地址；请求不会跟随跳转。');
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('模型服务 HTTP ' + response.status + '：' + (explanations[response.status] || '请求失败，请检查服务商状态') + '。');
+    }
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('模型服务返回空响应。');
+    const decoder = new TextDecoder();
+    let buffer = '', text = '', size = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > 1000000) { await reader.cancel(); throw new Error('模型响应过大，已拒绝。'); }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const raw of lines) {
+          const line = raw.trim();
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (!data || data === '[DONE]') continue;
+          let event;
+          try { event = JSON.parse(data); } catch { continue; }
+          if (event?.error) throw new Error(event.error.message || '模型服务在流式响应中报告了错误。');
+          const delta = event?.choices?.[0]?.delta?.content;
+          if (typeof delta === 'string' && delta) { text += delta; onText?.(delta); }
+        }
+      }
+    } finally { reader.releaseLock(); }
+    if (!text.trim()) throw new ModelContentError('AI 没有返回内容。');
+    return { text };
+  } catch (error) {
+    if (signal.aborted) throw new Error('请求已取消。');
+    if (timedOut) throw new Error('模型等待超时，请重试或切换更快的模型。');
+    const code = error.cause?.code;
+    if (['ENOTFOUND', 'EAI_AGAIN'].includes(code)) throw new Error('无法解析模型服务域名，请检查 API 地址与 DNS。');
+    if (['ECONNREFUSED', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET'].includes(code)) throw new Error('无法连接模型服务，请检查网络、代理或本机服务是否启动。');
+    if (error instanceof TypeError) throw new Error('无法连接模型服务，请检查网络、代理、证书与 API 地址。');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', forward);
+  }
+}
+
 export class ModelContentError extends Error {
   constructor(message) { super(message); this.recoverable = true; }
 }

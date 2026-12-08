@@ -52,6 +52,17 @@ export async function onRequest({ request, env }) {
       signal: request.signal,
       readBody: () => readJsonBody(request, maxSize),
     });
+    if (result.stream) {
+      return new Response(result.payload, {
+        status: result.status,
+        headers: {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Accel-Buffering': 'no',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
     return jsonResponse(result);
   } catch (error) {
     return jsonResponse({

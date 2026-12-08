@@ -1,7 +1,7 @@
 // AI request handling shared by the Node server and the Cloudflare Pages
 // Functions adapter. Only Web-standard APIs here: no node: imports, so the
 // same module loads in Workers. Model credentials never leave this layer.
-import { normalizeBaseURL, modelOptions, requestModel, completionContent, ModelContentError, MODEL_TIMEOUT_MS } from './model-client.mjs';
+import { normalizeBaseURL, modelOptions, requestModel, requestModelStream, completionContent, ModelContentError, MODEL_TIMEOUT_MS } from './model-client.mjs';
 import { parseStructuredContent, StructuredOutputError } from './structured-output.mjs';
 import { proxyLookup, sanitizeLookupQuery, webLookup } from './web-lookup.mjs';
 import { planSchema, historySchema, reviewSchema, inspectionSchema, documentSchema, validate } from './contracts.mjs';
@@ -331,7 +331,12 @@ export function checkRepair(plan, previous, failures, dataset) {
   return plan;
 }
 
-const AI_PATHS = new Set(['/api/ai/plan', '/api/ai/repair-plan', '/api/ai/review', '/api/ai/test', '/api/ai/models', '/api/ai/connections', '/api/ai/inspect', '/api/ai/extract-document', '/api/ai/web-lookup']);
+const AI_PATHS = new Set(['/api/ai/plan', '/api/ai/repair-plan', '/api/ai/review', '/api/ai/test', '/api/ai/models', '/api/ai/connections', '/api/ai/inspect', '/api/ai/extract-document', '/api/ai/web-lookup', '/api/ai/ask']);
+
+// Concept answers only. They never see the dataset and never produce numbers,
+// so they cannot be mistaken for a computed result. The client shows them under
+// a "general knowledge · not from this data" label.
+const askPrompt = '你是数鉴的通用知识助手。只回答统计概念、分析方法和常见口径问题，用 2 到 4 句平实的普通话说明，不使用标题、列表或代码块。你没有看到用户的数据，因此不得声称完成过分析、不得给出任何数字、年份、金额或百分比、不得预测或判断因果。若问题必须依赖用户自己的数据才能回答，用一句话说明需要先在主流程导入数据并由分析计划计算。回答会被界面标注为“通用知识 · 不来自当前数据”。';
 
 // Runtime-neutral request service. `readBody` is invoked only after origin,
 // rate-limit and concurrency checks, preserving the server's original order.
@@ -362,6 +367,9 @@ export function createAiService(providers, options = {}) {
     recent.set(remoteAddress, limit && now - limit.start < 60000 ? { ...limit, count: limit.count + 1 } : { start: now, count: 1 });
     if (running >= 3) return send(429, { error: '已有分析正在运行，请稍后重试' });
     running++;
+    // A streamed answer keeps its slot until the stream closes, so the outer
+    // finally must not release it a second time.
+    let streamHeld = false;
     try {
       const body = await readBody();
       const state = await store.read(), all = combined(state);
@@ -401,6 +409,44 @@ export function createAiService(providers, options = {}) {
       const remembered = isLocal ? state.profiles.find(p => p.id === body.provider?.id) : undefined;
       const provider = path === '/api/ai/inspect' ? all.find(p => p.id === defaultFor(state, all)) : body.provider ? userProvider({ ...body.provider, apiKey: body.provider.apiKey?.trim() || remembered?.apiKey || '' }, { local: isLocal, allowedHosts }) : all.find(p => p.id === body.providerId);
       if (!provider) return send(503, { error: '尚未配置该模型。请在网页“模型连接”中填写接口地址、API Key 与模型 ID。' });
+      if (path === '/api/ai/ask') {
+        if (typeof body.question !== 'string' || !body.question.trim() || body.question.length > 1000) throw new Error('概念问题最多 1000 字');
+        if (body.context !== undefined && (typeof body.context !== 'string' || body.context.length > 3000)) throw new Error('补充背景最多 3000 字');
+        const question = body.question.trim();
+        const context = body.context?.trim();
+        let released = false;
+        const release = () => { if (!released) { released = true; running--; } };
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream({
+          async start(controller) {
+            let closed = false;
+            const event = payload => { if (!closed) controller.enqueue(encoder.encode('data: ' + JSON.stringify(payload) + '\n\n')); };
+            try {
+              await requestModelStream(provider, {
+                signal,
+                body: {
+                  model: provider.model, ...modelOptions(provider),
+                  messages: [
+                    { role: 'system', content: askPrompt + (context ? '\n用户补充的背景（只作理解用，不是数据证据）：' + context : '') },
+                    { role: 'user', content: question },
+                  ],
+                },
+                onText: text => event({ delta: text }),
+              });
+              event({ done: true, model: provider.model, providerName: provider.name, generatedAt: new Date().toISOString() });
+            } catch (error) {
+              event({ error: error instanceof Error ? error.message : '模型请求失败' });
+            } finally {
+              closed = true;
+              try { controller.close(); } catch { /* already cancelled */ }
+              release();
+            }
+          },
+          cancel() { release(); },
+        });
+        streamHeld = true;
+        return { status: 200, payload: stream, stream: true };
+      }
       if (path === '/api/ai/test' || path === '/api/ai/models') return send(200, await providerProbe(provider, path.endsWith('/models') ? 'models' : 'test', signal));
       if (path === '/api/ai/extract-document') {
         if (body.consent !== true) throw new Error('请先授权发送当前页图像给选中模型');
@@ -476,7 +522,7 @@ export function createAiService(providers, options = {}) {
       }
       return send(200, { review, model: provider.model, generatedAt: new Date().toISOString(), ...(references.length ? { references } : {}) });
     } catch (e) { return send(400, { error: e instanceof Error ? e.message : '分析请求失败' }); }
-    finally { running--; }
+    finally { if (!streamHeld) running--; }
   };
 }
 
@@ -521,6 +567,29 @@ export function createAiHandler(providers, options = {}) {
       });
     } catch (error) {
       result = { status: 500, payload: { error: error instanceof Error ? error.message : '分析请求失败' } };
+    }
+    if (result.stream) {
+      if (res.destroyed) { try { await result.payload.cancel(); } catch { /* already gone */ } return; }
+      res.writeHead(result.status, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Connection': 'keep-alive',
+        'X-Accel-Buffering': 'no',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      const reader = result.payload.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!res.write(value)) await new Promise(done => res.once('drain', done));
+        }
+      } catch { /* client went away; the service stream is cancelled below */ }
+      finally {
+        try { reader.releaseLock(); } catch { /* already released */ }
+        if (!res.writableEnded) res.end();
+      }
+      return;
     }
     send(result.status, result.payload);
   };
