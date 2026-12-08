@@ -33,7 +33,7 @@ export type TaskProgress = { taskId: string; title: string; index: number; total
 export type ExecutionOptions = { signal?: AbortSignal; onProgress?: (event: TaskProgress) => void };
 export type ExploreExecution = { taskId: string; title: string; result: ExploreResult };
 export type PlanExecution = { results: Analysis[]; explores: ExploreExecution[]; failures: { taskId: string; title: string; error: string }[]; cancelled?: boolean; pendingTaskIds?: string[] };
-export type PlanResponse = { scope?: AnalysisScope; plan: Plan; datasetHash: string; model: string; providerName: string; generatedAt: string; references?: ReferenceExcerpt[] };
+export type PlanResponse = { scope?: AnalysisScope; plan: Plan; datasetHash: string; model: string; providerName: string; generatedAt: string; references?: ReferenceExcerpt[]; tools?: { term: string; title: string; source: string; url: string; error?: string }[]; toolNote?: string };
 export type Fact = { id: string; text: string; taskId: string; analysisId: number; label?: string };
 /** A completed turn sent back for continuity. It carries no raw rows and is
  * explicitly not evidence for later plans; every new number is recomputed. */

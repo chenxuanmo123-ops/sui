@@ -104,6 +104,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const [askError, setAskError] = useState('');
   const [askBusy, setAskBusy] = useState(false);
   const askController = useRef<AbortController | null>(null);
+  const [allowTools, setAllowTools] = useState(false);
   const [referenceDocs, setReferenceDocs] = useState<ReferenceDoc[]>([]);
   const [referenceError, setReferenceError] = useState('');
   const [referenceBusy, setReferenceBusy] = useState(false);
@@ -124,7 +125,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const [autoAsk, setAutoAsk] = useState<{ question: string; nonce: number } | null>(null);
   const controller = useRef<AbortController | null>(null);
   const version = useRef(0);
-  const inputKey = JSON.stringify({ goal, context, scope, samples, categories, providerId, revision: selected?.revision, hash: dataset?.fingerprint, loadedAt: dataset?.loadedAt, references: referenceKey(referenceDocs), roles: confirmedRoles ?? {} });
+  const inputKey = JSON.stringify({ goal, context, scope, samples, categories, allowTools, providerId, revision: selected?.revision, hash: dataset?.fingerprint, loadedAt: dataset?.loadedAt, references: referenceKey(referenceDocs), roles: confirmedRoles ?? {} });
   const inputRef = useRef(inputKey); inputRef.current = inputKey;
   const stale = Boolean(planned && inputKey !== plannedInput);
   const filterWarnings = useMemo(() => dataset && planned && !stale ? inspectPlanFilters(dataset, planned.plan) : [], [dataset, planned, stale]);
@@ -278,11 +279,11 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     try {
       if (scope) validateScope(dataset, scope);
       if(requestContext.length>5000) throw new Error('背景与追问范围合计超过 5000 字，请缩短业务背景后重新规划。');
-      const response = await aiRequest<PlanResponse>('plan', { ...providerBody, question: asked, context: requestContext, includeSamples: samples, includeCategories: categories, dataset: datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels), ...(references.length ? { references } : {}), ...(history.length ? { history } : {}) }, c.signal);
+      const response = await aiRequest<PlanResponse>('plan', { ...providerBody, question: asked, context: requestContext, allowTools, includeSamples: samples, includeCategories: categories, dataset: datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels), ...(references.length ? { references } : {}), ...(history.length ? { history } : {}) }, c.signal);
       if (current !== version.current || key !== inputRef.current) return;
       setPlanned({ ...response, scope }); setPlannedInput(key);
       setView(response.plan.tasks.length ? 'analysis' : 'chat');
-      setEvents(events => [...events, ...(response.plan.knowledge?.length ? ['模型补充了 ' + response.plan.knowledge.length + ' 条通用知识回答：不来自当前数据，不参与计算，也不能作为计算证据。'] : []), response.plan.questions.length && response.plan.tasks.length ? '模型标记了待确认口径，但已给出可安全执行的描述性任务。' : response.plan.questions.length ? '当前没有可安全执行的任务，请补充澄清信息后重新规划。' : response.plan.tasks.length ? '模型计划通过结构与字段校验，等待确认口径。' : '模型只给出了通用知识回答；当前数据没有可安全执行的计算任务。']);
+      setEvents(events => [...events, ...(response.tools?.length ? ['规划前调用了 ' + response.tools.length + ' 次工具查询：' + response.tools.map(t => t.term).join('、') + (response.tools.some(t => !t.error) ? '（公开百科，仅作术语背景，不是数据证据）。' : '（查询失败，未使用外部内容）。')] : []), ...(response.toolNote ? [response.toolNote] : []), ...(response.plan.knowledge?.length ? ['模型补充了 ' + response.plan.knowledge.length + ' 条通用知识回答：不来自当前数据，不参与计算，也不能作为计算证据。'] : []), response.plan.questions.length && response.plan.tasks.length ? '模型标记了待确认口径，但已给出可安全执行的描述性任务。' : response.plan.questions.length ? '当前没有可安全执行的任务，请补充澄清信息后重新规划。' : response.plan.tasks.length ? '模型计划通过结构与字段校验，等待确认口径。' : '模型只给出了通用知识回答；当前数据没有可安全执行的计算任务。']);
     } catch (e) { if (current === version.current) setError(e instanceof Error ? e.message : '规划失败'); }
     finally { if (current === version.current) setBusy(''); }
   }
@@ -488,7 +489,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
               <p>{p!.tasks.length ? '我把问题拆成了可执行的任务。先核对口径，再确认计算。' : (p!.knowledge?.length ?? 0) > 0 ? '问题里有一部分无法用当前数据计算，我先给出通用知识说明，并列出需要补充的口径。' : '这份数据还不足以安全执行，需要你先补充下面的口径。'}</p>
               {p!.tasks.length > 0 && <ul>{p!.tasks.slice(0, 4).map(task => <li key={task.id}>{task.title}</li>)}</ul>}
               {(p!.knowledge?.length ?? 0) > 0 && <KnowledgeBlock items={p!.knowledge!} />}
-              {p!.questions.length > 0 && <p className="ai-msg-note">{p!.questions.length} 个口径问题待核对，不会阻止已列出的安全任务；补充背景后可以重新规划。</p>}
+              {planned.tools?.length ? <p className="ai-msg-note">规划前调用工具查询：{planned.tools.map(t => t.term + (t.error ? '（查询失败，未使用外部内容）' : t.source ? '（' + t.source + '）' : '')).join('、')}。{planned.tools.some(t => !t.error) ? '公开百科只作术语背景，不是本次数据的证据。' : '本次没有获得外部资料，未影响计算与证据。'}</p> : null}{planned.toolNote ? <p className="ai-msg-note">{planned.toolNote}</p> : null}{p!.questions.length > 0 && <p className="ai-msg-note">{p!.questions.length} 个口径问题待核对，不会阻止已列出的安全任务；补充背景后可以重新规划。</p>}
               <div className="ai-msg-actions"><button type="button" className="secondary" onClick={() => setView('analysis')}>查看计划与口径<ChevronRight size={14} /></button>{p!.tasks.length > 0 && <button type="button" className="primary" onClick={() => setView('analysis')}>去确认计算<ChevronRight size={14} /></button>}</div>
             </div>
           </div>}
@@ -531,6 +532,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             {profiles.length > 0 ? <div className="ai-connection"><span className="service-state">{status}</span><label>当前模型<select aria-label="分析模型" value={providerId} onChange={e => onSelect(e.target.value)} disabled={!!busy}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}</select></label>{selected?.source === 'browser' && !ready && <button type="button" className="text-button" onClick={onConfigure}>补填 API Key 后开始分析</button>}</div> : <button className="connect-prompt" type="button" onClick={onConfigure}><Settings2 size={16} /><span>连接你的 AI 模型<small>填写 API 地址、密钥和模型 ID</small></span><ChevronRight size={17} /></button>}
             <label htmlFor="analysis-goal" className="sr-only">分析目标</label>
             <textarea id="analysis-goal" disabled={!!busy} rows={2} maxLength={3000} value={goal} onChange={e => { setGoal(e.target.value); setConfirmed(false); }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder={'直接问，例如：' + (dataset ? starterQuestions(dataset)[1] : '这份数据整体怎么样？') + '；不指定字段也可以。'} />
+            <label className="ai-check ai-tool-check"><input type="checkbox" checked={allowTools} onChange={e => setAllowTools(e.target.checked)} disabled={!!busy} />规划前允许 AI 联网查术语（工具调用）；资料只作术语背景，不是数据证据</label>
             <div className="ai-actions"><button className="primary" type="submit" disabled={!dataset || loading || !ready || !!busy || askBusy}>{busy === 'plan' ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy === 'plan' ? 'AI 正在理解目标…' : '与 AI 一起分析'}</button><button className="secondary ai-lookup" type="button" onClick={() => void runLookup()} disabled={!goal.trim() || lookupBusy || !!busy} title="用输入框里的问题联网查询维基百科，只作术语与口径的背景参考，不参与计算">{lookupBusy ? <LoaderCircle className="spin" size={15} /> : <Globe size={15} />}{lookupBusy ? '正在联网查询…' : '联网查术语'}</button><button className="secondary ai-ask-button" type="button" onClick={() => void askConcept()} disabled={!goal.trim() || !ready || !!busy || askBusy} title="只回答概念与方法，不接触数据，答案会逐字显示"><BookOpen size={15} />问概念</button>{busy && <button className="secondary" type="button" onClick={cancel} disabled={stopping}>{busy === 'execute' ? (stopping ? '正在停止…' : '停止计算') : '取消请求'}</button>}{!busy && <small>{!dataset ? '请先导入数据或主动选择公开数据。' : 'Enter 发送 · Shift+Enter 换行'}</small>}</div>
             <p className="ai-hint">问题与字段摘要会发送给模型；完整文件不离开浏览器。</p>
             {/* Never force this open: when a plan carries clarifying questions it used

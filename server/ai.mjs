@@ -336,6 +336,50 @@ const AI_PATHS = new Set(['/api/ai/plan', '/api/ai/repair-plan', '/api/ai/review
 // Concept answers only. They never see the dataset and never produce numbers,
 // so they cannot be mistaken for a computed result. The client shows them under
 // a "general knowledge · not from this data" label.
+// A deliberately small tool surface for the planning phase. The model may look
+// up a term before it plans; it never touches the dataset and the excerpts are
+// labelled background, not evidence.
+const TOOL_DEFS = [{ type: 'function', function: {
+  name: 'lookup_term',
+  description: '查询公开百科以理解业务术语的常见含义。只用于理解口径，不是本次数据的证据；最多调用两次。',
+  parameters: { type: 'object', properties: { term: { type: 'string', description: '要查询的术语，2—40 个字符' } }, required: ['term'], additionalProperties: false },
+} }];
+const toolPrompt = '你是数据分析助手的术语查询阶段。当问题里出现字段名中不存在的业务术语（例如转化率、留存率、客单价、基尼系数、同比、环比），且它会影响口径时，至少调用一次 lookup_term 查询该术语的常见含义；最多两次，查询词必须是简短名词。查到后不要输出分析计划，只回复 DONE。不要查询用户数据、个人隐私或与术语无关的内容。工具返回的是公开背景，不是数据证据。';
+async function consultTools(provider, question, context, fields, signal, lookup) {
+  const messages = [
+    { role: 'system', content: toolPrompt },
+    { role: 'user', content: JSON.stringify({ question, context: context || '未提供业务背景', fields }) },
+  ];
+  const tools = [];
+  let toolNote = '';
+  for (let round = 0; round < 2; round++) {
+    let data;
+    try { data = await requestModel(provider, { signal, body: { model: provider.model, ...modelOptions(provider), tools: TOOL_DEFS, messages } }); }
+    catch { toolNote = '所选模型不支持工具调用或工具请求失败，已按普通规划继续。'; break; }
+    const message = data.choices?.[0]?.message;
+    const calls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+    if (!calls.length) break;
+    messages.push({ role: 'assistant', content: typeof message.content === 'string' ? message.content : '', tool_calls: calls });
+    for (const call of calls.slice(0, 2)) {
+      const id = typeof call?.id === 'string' ? call.id : 'tool_' + round;
+      let term;
+      try { term = sanitizeLookupQuery(JSON.parse(call?.function?.arguments || '{}').term); }
+      catch { messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify({ error: '术语无效，未查询' }) }); continue; }
+      try {
+        const result = await lookup(term, { signal });
+        const hit = result.results?.[0];
+        tools.push({ term, title: String(hit?.title ?? '').slice(0, 200), source: String(result.source ?? '').slice(0, 100), url: String(hit?.url ?? '').slice(0, 500) });
+        messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify({ source: result.source, title: hit?.title ?? '', extract: String(hit?.extract ?? '').slice(0, 600), note: '公开百科背景，不是本次数据证据' }) });
+      } catch {
+        tools.push({ term, title: '', source: '', url: '', error: '查询失败，未获得资料' });
+        toolNote = '工具查询未获得资料（网络不可达或被拒绝），规划未使用任何外部内容。';
+        messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify({ error: '查询失败，未获得资料' }) });
+      }
+    }
+    if (tools.length >= 2) break;
+  }
+  return { tools, toolNote };
+}
 const askPrompt = '你是数鉴的通用知识助手。只回答统计概念、分析方法和常见口径问题，用 2 到 4 句平实的普通话说明，不使用标题、列表或代码块。你没有看到用户的数据，因此不得声称完成过分析、不得给出任何数字、年份、金额或百分比、不得预测或判断因果。若问题必须依赖用户自己的数据才能回答，用一句话说明需要先在主流程导入数据并由分析计划计算。回答会被界面标注为“通用知识 · 不来自当前数据”。';
 
 // Runtime-neutral request service. `readBody` is invoked only after origin,
@@ -344,6 +388,8 @@ export function createAiService(providers, options = {}) {
   const store = options.store;
   if (!store || typeof store.read !== 'function' || typeof store.update !== 'function') throw new Error('缺少模型配置存储');
   const allowedHosts = options.allowedHosts ?? (globalThis.process?.env?.LLM_ALLOWED_HOSTS || '').split(',').map(s => s.trim()).filter(Boolean);
+  const relay = options.lookupProxy ?? globalThis.process?.env?.WEB_LOOKUP_PROXY;
+  const lookupFn = options.lookup ?? (relay ? (value, opts) => proxyLookup(relay, value, opts) : webLookup);
   const recent = new Map();
   let running = 0;
   const combined = state => [...providers, ...state.profiles.filter(p => !providers.some(e => e.id === p.id))];
@@ -402,9 +448,7 @@ export function createAiService(providers, options = {}) {
         const query = sanitizeLookupQuery(body.query);
         // WEB_LOOKUP_PROXY is set by the deployer when the host network cannot
         // reach Wikipedia; it forwards to that deployment's own lookup route.
-        const relay = options.lookupProxy ?? globalThis.process?.env?.WEB_LOOKUP_PROXY;
-        const lookup = options.lookup ?? (relay ? (value, opts) => proxyLookup(relay, value, opts) : webLookup);
-        return send(200, await lookup(query, { signal }));
+        return send(200, await lookupFn(query, { signal }));
       }
       const remembered = isLocal ? state.profiles.find(p => p.id === body.provider?.id) : undefined;
       const provider = path === '/api/ai/inspect' ? all.find(p => p.id === defaultFor(state, all)) : body.provider ? userProvider({ ...body.provider, apiKey: body.provider.apiKey?.trim() || remembered?.apiKey || '' }, { local: isLocal, allowedHosts }) : all.find(p => p.id === body.providerId);
@@ -483,10 +527,16 @@ export function createAiService(providers, options = {}) {
           if (ids.size !== body.failures.length || [...ids].some(id => !body.previous.plan.tasks.some(task => task.id === id))) throw new Error('失败任务与原计划不符');
           feedback = { previousPlan: { ...body.previous.plan, hypotheses: [], tasks: body.previous.plan.tasks.filter(task => ids.has(task.id)) }, failures: body.failures.map(({ taskId, error }) => ({ taskId, error })), attempt: body.attempt };
         }
-        const plan = await modelJSON(provider, plannerPrompt + fieldKeyPrompt + confirmedRolePrompt + (references.length ? '\n' + planReferencesPrompt : '') + (!feedback && history.length ? '\n' + historyPrompt : '') + (feedback ? '\n' + repairPrompt : ''), { question: body.question, context: body.context?.trim() || '用户未补充业务背景。先做安全描述性探索，不猜测业务语义。', dataset: ds, ...(references.length ? { references } : {}), ...(!feedback && history.length ? { history } : {}), ...(feedback ? { executionFeedback: feedback } : {}) }, planSchema, signal);
+        let toolResult = { tools: [], toolNote: '' };
+        if (path === '/api/ai/plan' && body.allowTools === true) {
+          try { toolResult = await consultTools(provider, body.question, body.context, ds.columns.map(c => c.field), signal, lookupFn); }
+          catch { toolResult = { tools: [], toolNote: '工具查询失败，已按普通规划继续。' }; }
+        }
+        const toolsPrompt = toolResult.tools.length ? '规划前通过工具查询到的公开百科资料（只用于理解术语；不是数据证据，不得引用其中数字，也不得当作分析结果）：' + JSON.stringify(toolResult.tools) : '';
+        const plan = await modelJSON(provider, plannerPrompt + fieldKeyPrompt + confirmedRolePrompt + (references.length ? '\n' + planReferencesPrompt : '') + (!feedback && history.length ? '\n' + historyPrompt : '') + (feedback ? '\n' + repairPrompt : '') + toolsPrompt, { question: body.question, context: body.context?.trim() || '用户未补充业务背景。先做安全描述性探索，不猜测业务语义。', dataset: ds, ...(references.length ? { references } : {}), ...(!feedback && history.length ? { history } : {}), ...(feedback ? { executionFeedback: feedback } : {}) }, planSchema, signal);
         if (feedback) checkRepair(plan, body.previous.plan, body.failures, ds);
         checkPlan(plan, ds, { strictFields: false });
-        return send(200, { plan, datasetHash: ds.hash, model: provider.model, providerName: provider.name, generatedAt: new Date().toISOString(), ...(references.length ? { references } : {}) });
+        return send(200, { plan, datasetHash: ds.hash, model: provider.model, providerName: provider.name, generatedAt: new Date().toISOString(), ...(references.length ? { references } : {}), ...(toolResult.tools.length ? { tools: toolResult.tools } : {}), ...(toolResult.toolNote ? { toolNote: toolResult.toolNote } : {}) });
       }
       if (typeof body.question !== 'string' || body.question.length > 3000 || !Array.isArray(body.facts) || !body.facts.length || body.facts.length > 60) throw new Error('缺少有效的计算证据');
       if (body.facts.some(f => !f || typeof f.id !== 'string' || f.id.length > 60 || typeof f.text !== 'string' || f.text.length > 1500)) throw new Error('证据格式无效');
