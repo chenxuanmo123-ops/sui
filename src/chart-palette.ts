@@ -1,18 +1,34 @@
-// One cool palette for every chart surface on the dark deck.
-// Data marks are teal, annotations stay blue-grey; no warm skin tones.
-export const CHART_INK = '#c3d3e4'            // axis text
-export const CHART_VALUE = '#e2eefc'          // value labels
-export const CHART_ACCENT = '#2dd4bf'         // single-series data mark
-export const CHART_ACCENT_BRIGHT = '#5eead4'  // hover / emphasis
-export const CHART_ACCENT_SOFT = 'rgba(45, 212, 191, .24)'
-export const CHART_GRID = 'rgba(148, 197, 255, .16)'
-export const CHART_REFERENCE = '#a78bfa'
-export const CHART_TOOLTIP_BG = '#0c1420'
-export const CHART_TOOLTIP_BORDER = 'rgba(125, 211, 252, .35)'
-export const CHART_TOOLTIP_TEXT = '#e2eefc'
-export const CHART_POINT_RING = '#0a1018'
+// One categorical palette for every chart surface on the dark deck.
+// Hues follow Okabe–Ito so adjacent series stay distinguishable for
+// deuteranopia and protanopia, and no two marks land in the same hue family.
+// Axis text and grid stay neutral so the data marks carry all the colour.
 
-// A pie needs one distinguishable colour per slice; all of them stay cool.
-export const PIE_COLORS = ['#2dd4bf', '#38bdf8', '#818cf8', '#22d3ee', '#60a5fa', '#34d399', '#a78bfa', '#7dd3fc', '#4ade80', '#93c5fd']
-export const HEAT_RAMP_POSITIVE = ['#0b1a24', '#0e4f63', '#0f766e', '#14b8a6', '#5eead4']
-export const HEAT_RAMP_NEGATIVE = ['#7c3aed', '#1e1b4b', '#2563eb']
+export const CHART_INK = '#aeb8c6'            // axis text
+export const CHART_VALUE = '#f3f5f9'          // value labels
+export const CHART_ACCENT = '#f0a03c'         // single-series data mark
+export const CHART_ACCENT_BRIGHT = '#ffc46b'  // hover / emphasis
+export const CHART_ACCENT_SOFT = 'rgba(240, 160, 60, .24)'
+export const CHART_GRID = 'rgba(240, 244, 250, .14)'
+export const CHART_REFERENCE = '#a78bfa'
+export const CHART_TOOLTIP_BG = '#141922'
+export const CHART_TOOLTIP_BORDER = 'rgba(240, 160, 60, .35)'
+export const CHART_TOOLTIP_TEXT = '#f3f5f9'
+export const CHART_POINT_RING = '#0c0f14'
+
+// A pie needs one distinguishable colour per slice; ten hues, none adjacent
+// in hue or lightness, so a legend-free slice is still readable.
+export const PIE_COLORS = [
+  '#e69f00', // orange
+  '#56b4e9', // sky
+  '#2fbf9a', // bluish green
+  '#f0e442', // yellow
+  '#4c7fe0', // blue
+  '#d55e00', // vermilion
+  '#cc79a7', // reddish purple
+  '#a78bfa', // violet
+  '#9aa7b8', // neutral
+  '#c9b37e', // sand
+]
+
+export const HEAT_RAMP_POSITIVE = ['#12161d', '#3b2a16', '#7a4d1b', '#c07a24', '#f5b95c']
+export const HEAT_RAMP_NEGATIVE = ['#a78bfa', '#241f3d', '#4c7fe0']

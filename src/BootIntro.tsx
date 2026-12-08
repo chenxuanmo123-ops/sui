@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
    The overlay is decorative and pointer-transparent, so it can never block an
    import or a keyboard user. Reduced-motion visitors skip it entirely. */
 
-const HOLD_MS = 980
+const HOLD_MS = 640
 const EXIT_MS = 420
 
 type Phase = 'enter' | 'leave' | 'done'

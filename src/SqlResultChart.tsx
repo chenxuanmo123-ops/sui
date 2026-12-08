@@ -51,8 +51,8 @@ export default function SqlResultChart({ columns, rows }: { columns: string[]; r
         type: spec.kind,
         data: values,
         barMaxWidth: 26,
-        ...(spec.kind === 'bar' ? { itemStyle: { borderRadius: [3, 3, 0, 0], shadowBlur: 10, shadowColor: 'rgba(45,212,191,.3)' }, label: { show: rows.length <= 12, position: 'top', fontSize: 12, fontWeight: 600, color: CHART_VALUE, formatter: (params: { value: unknown }) => params.value == null ? '' : formatNumber(Number(params.value), 2) } } : {}),
-        ...(spec.kind === 'line' ? { lineStyle: { width: 3, shadowBlur: 10, shadowColor: 'rgba(45,212,191,.42)' }, symbol: 'circle', symbolSize: 8, itemStyle: { shadowBlur: 8, shadowColor: 'rgba(45,212,191,.5)' }, label: { show: rows.length <= 12, position: 'top', fontSize: 12, fontWeight: 600, color: CHART_VALUE }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(45,212,191,.24)' }, { offset: .12, color: 'rgba(45,212,191,.03)' }, { offset: .3, color: 'rgba(45,212,191,0)' }, { offset: 1, color: 'rgba(45,212,191,0)' }] } } } : {}),
+        ...(spec.kind === 'bar' ? { itemStyle: { borderRadius: [3, 3, 0, 0], shadowBlur: 10, shadowColor: 'rgba(240,160,60,.3)' }, label: { show: rows.length <= 12, position: 'top', fontSize: 12, fontWeight: 600, color: CHART_VALUE, formatter: (params: { value: unknown }) => params.value == null ? '' : formatNumber(Number(params.value), 2) } } : {}),
+        ...(spec.kind === 'line' ? { lineStyle: { width: 3, shadowBlur: 10, shadowColor: 'rgba(240,160,60,.42)' }, symbol: 'circle', symbolSize: 8, itemStyle: { shadowBlur: 8, shadowColor: 'rgba(240,160,60,.5)' }, label: { show: rows.length <= 12, position: 'top', fontSize: 12, fontWeight: 600, color: CHART_VALUE }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(240,160,60,.24)' }, { offset: .12, color: 'rgba(240,160,60,.03)' }, { offset: .3, color: 'rgba(240,160,60,0)' }, { offset: 1, color: 'rgba(240,160,60,0)' }] } } } : {}),
         emphasis: { itemStyle: { color: CHART_ACCENT_BRIGHT } },
       }],
     })
