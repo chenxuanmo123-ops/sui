@@ -939,3 +939,37 @@ input, select, textarea, .search-input, .result-table-search input {
 .verdict-number strong { font-family: var(--obs-serif); font-weight: 600; }
 .result-sheet-head h3 { font-family: var(--obs-serif); font-weight: 600; letter-spacing: -.01em; }
 @media (max-width: 900px) { .case-summary { grid-template-columns: 1fr; gap: 14px; } }
+
+/* 示例卡：点月份看当月真实明细 */
+.demo-detail { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--deck-hair-strong); }
+.demo-detail > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.demo-detail span { font-family: var(--obs-mono); font-size: 10px; letter-spacing: .1em; color: var(--obs-faint); text-transform: uppercase; }
+.demo-detail strong { font-size: 17px; color: var(--obs-text); font-family: var(--obs-serif); font-weight: 600; }
+.demo-detail p { margin: 4px 0 0; font-size: 11px; line-height: 1.65; color: var(--obs-muted); }
+
+/* 结论区一屏：数字与三问并排，单位声明折叠 */
+.case-summary > div { padding-top: 7px; }
+.case-summary p { font-size: 12px; line-height: 1.62; }
+.unit-decl-fold { margin-top: 10px; border-top: 1px solid var(--deck-hair); }
+.unit-decl-fold > summary { cursor: pointer; padding: 9px 0; font-size: 11.5px; color: var(--obs-muted); }
+.unit-decl-fold[open] > summary { color: var(--obs-text); }
+
+/* 60 秒导览 */
+.demo-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
+.demo-actions .demo-cta { margin-top: 0; }
+.tour-card {
+  position: fixed; right: 24px; bottom: 24px; z-index: 120;
+  width: min(360px, calc(100vw - 32px));
+  padding: 16px 18px;
+  background: var(--obs-surface);
+  border: 1px solid var(--obs-line-strong);
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(80, 55, 20, .2);
+}
+.tour-card header { display: flex; align-items: center; justify-content: space-between; font-family: var(--obs-mono); font-size: 10px; letter-spacing: .12em; color: var(--obs-faint); text-transform: uppercase; }
+.tour-card h3 { margin: 10px 0 0; font-family: var(--obs-serif); font-size: 20px; font-weight: 600; color: var(--obs-text); }
+.tour-card p { margin: 8px 0 0; font-size: 12.5px; line-height: 1.75; color: var(--obs-muted); }
+.tour-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 14px; }
+.tour-actions .text-button { margin-right: auto; }
+.tour-spot { outline: 2px solid var(--obs-lime); outline-offset: 6px; border-radius: 10px; transition: outline-color .2s; }
+@media (max-width: 520px) { .tour-card { right: 16px; left: 16px; bottom: 16px; width: auto; } }

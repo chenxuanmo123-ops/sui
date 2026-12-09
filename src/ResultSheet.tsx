@@ -132,7 +132,7 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
           <span className="receipt-arrow" aria-hidden="true">→</span>
           <button type="button" onClick={() => onEvidence(result.id)}><b>来源</b>逐行可回查</button>
         </div>
-        {!result.mapping.rate && onUnit && <UnitDeclaration id={result.id} unit={result.mapping.unit} source={result.unitSource} onSave={unit => onUnit(result.id, unit)} />}
+        {!result.mapping.rate && onUnit && <details className="unit-decl-fold"><summary>指标单位：{result.mapping.unit || '未声明'}{result.unitSource === 'user' ? '（由你声明）' : '（点开声明，不参与计算）'}</summary><UnitDeclaration id={result.id} unit={result.mapping.unit} source={result.unitSource} onSave={unit => onUnit(result.id, unit)} /></details>}
       </div>
     </section>
 

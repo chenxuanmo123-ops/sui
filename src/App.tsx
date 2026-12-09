@@ -16,6 +16,7 @@ import { sourceHTML, sourceInfo } from './provenance'
 import { fileHash } from './importers'
 import { AnalysisResults } from './AnalysisResults'
 import { ResultSheet } from './ResultSheet'
+import GuidedTour from './GuidedTour'
 import { StatusPill } from './ui/StatusPill'
 import type { AnalysisBundle } from './AnalysisResults'
 import { CopyChip } from './ui/CopyChip'
@@ -575,6 +576,14 @@ export default function App() {
     try { await run(demoMapping, '示例：按月看租车量怎么变化？') }
     catch (e) { setError(e instanceof Error ? e.message : '示例计算失败') }
   }
+  const tourPending = useRef(false)
+  const [tourOpen, setTourOpen] = useState(false)
+  function startTour() { tourPending.current = true; void runDemo() }
+  useEffect(() => {
+    if (!tourPending.current || !active) return
+    tourPending.current = false
+    setTourOpen(true)
+  }, [active])
   useEffect(() => {
     if (!demoPending.current || !dataset) return
     demoPending.current = false
@@ -798,7 +807,7 @@ export default function App() {
         {view === 'query' && dataset && <SqlConsole key={dataset.fingerprint} dataset={dataset} table={consoleTable} onTable={setConsoleTable} onImport={() => pickFile()} onPublic={() => void loadPublicDataset()} />}
         {view === 'query' && !dataset && <EmptyStage view="query" onImport={() => pickFile()} onPublic={() => void loadPublicDataset()} onSample={() => loadSampleDataset()} onWorkspace={() => setView('workspace')} loading={loading} />}
 
-        {view === 'workspace' && !dataset && <WorkspaceWelcome onPick={pickFile} onFile={file => void importSelectedFile(file)} busy={loading} configured={!!models.defaultProfile} onConfigure={() => setShowModels(true)} onPublic={()=>void loadPublicDataset()} onSample={()=>loadSampleDataset()} onDemo={()=>void runDemo()} onAsk={askFromWelcome} />}
+        {view === 'workspace' && !dataset && <WorkspaceWelcome onPick={pickFile} onFile={file => void importSelectedFile(file)} busy={loading} configured={!!models.defaultProfile} onConfigure={() => setShowModels(true)} onPublic={()=>void loadPublicDataset()} onSample={()=>loadSampleDataset()} onDemo={()=>void runDemo()} onAsk={askFromWelcome} onTour={startTour} />}
         <div className="workbench" hidden={view !== 'workspace' || !dataset}>
           <div className="workbench-toolbar">
             <div className="workbench-sections" role="group" aria-label="工作台功能分区">
@@ -862,6 +871,7 @@ export default function App() {
       </div>
     </main>
     </div>
+    {tourOpen && active && <GuidedTour onClose={() => setTourOpen(false)} />}
     <AssistantWindow docked open={assistantOpen} onClose={() => setAssistantOpen(false)}><AiWorkbench seed={assistantSeed} dataset={dataset} confirmedRoles={confirmedRoles} loading={loading || computing} onExecute={executeAi} onBundle={receiveBundle} onEvidence={(id, label) => { openAiEvidence(id, label); }} profiles={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} status={models.status} ready={models.ready} /></AssistantWindow>
     {importFile && <ImportDialog key={importFile.name + importFile.lastModified} file={importFile} models={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} onClose={() => setImportFile(null)} onImport={next => { setImportFile(null); if (dataset) setPendingReplace({ kind: 'dataset', dataset: next }); else installDataset(next) }} />}
     {dataset && checkup && rolesOpen && <FieldRoles dataset={dataset} fields={checkup.all} overrides={fieldRoles} onChange={setFieldRoles} onClose={() => setRolesOpen(false)} />}

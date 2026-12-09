@@ -12,6 +12,7 @@ type Props = {
   onSample: () => void
   onDemo: () => void
   onAsk: (question: string) => void
+  onTour: () => void
 }
 
 const FORMATS = [
@@ -33,28 +34,33 @@ const CHAIN = ['原文件', '参数化 SQL', '结果快照', '可复现包']
 
 // Real monthly sums of cnt from public/demo/uci-bike-sharing-day.csv (2011-01 … 2012-12).
 // This card previews the bundled data; the button recomputes it in the browser.
-const DEMO_MONTHLY = [38189, 48215, 64045, 94870, 135821, 143512, 141341, 136691, 127418, 123511, 102167, 87323, 96744, 103137, 164875, 174224, 195865, 202830, 203607, 214503, 218573, 198841, 152664, 123713]
-const DEMO_MAX = Math.max(...DEMO_MONTHLY)
-const DEMO_PEAK = DEMO_MONTHLY.indexOf(DEMO_MAX)
+// Real per-month facts from public/demo/uci-bike-sharing-day.csv (2011-01 … 2012-12).
+// The card previews shipped data; the button recomputes in the browser.
+const DEMO = [{m:'2011-01',days:31,sum:38189,maxCnt:1985,maxDay:'2011-01-25'},{m:'2011-02',days:28,sum:48215,maxCnt:2927,maxDay:'2011-02-18'},{m:'2011-03',days:31,sum:64045,maxCnt:3239,maxDay:'2011-03-18'},{m:'2011-04',days:30,sum:94870,maxCnt:5312,maxDay:'2011-04-30'},{m:'2011-05',days:31,sum:135821,maxCnt:5805,maxDay:'2011-05-21'},{m:'2011-06',days:30,sum:143512,maxCnt:5515,maxDay:'2011-06-30'},{m:'2011-07',days:31,sum:141341,maxCnt:6043,maxDay:'2011-07-04'},{m:'2011-08',days:31,sum:136691,maxCnt:5895,maxDay:'2011-08-23'},{m:'2011-09',days:30,sum:127418,maxCnt:5423,maxDay:'2011-09-24'},{m:'2011-10',days:31,sum:123511,maxCnt:5511,maxDay:'2011-10-09'},{m:'2011-11',days:30,sum:102167,maxCnt:4486,maxDay:'2011-11-14'},{m:'2011-12',days:31,sum:87323,maxCnt:3940,maxDay:'2011-12-02'},{m:'2012-01',days:31,sum:96744,maxCnt:4521,maxDay:'2012-01-07'},{m:'2012-02',days:29,sum:103137,maxCnt:5062,maxDay:'2012-02-23'},{m:'2012-03',days:31,sum:164875,maxCnt:8362,maxDay:'2012-03-23'},{m:'2012-04',days:30,sum:174224,maxCnt:7460,maxDay:'2012-04-14'},{m:'2012-05',days:31,sum:195865,maxCnt:8294,maxDay:'2012-05-19'},{m:'2012-06',days:30,sum:202830,maxCnt:8120,maxDay:'2012-06-02'},{m:'2012-07',days:31,sum:203607,maxCnt:8173,maxDay:'2012-07-25'},{m:'2012-08',days:31,sum:214503,maxCnt:7865,maxDay:'2012-08-18'},{m:'2012-09',days:30,sum:218573,maxCnt:8714,maxDay:'2012-09-15'},{m:'2012-10',days:31,sum:198841,maxCnt:8156,maxDay:'2012-10-05'},{m:'2012-11',days:30,sum:152664,maxCnt:6852,maxDay:'2012-11-11'},{m:'2012-12',days:31,sum:123713,maxCnt:6606,maxDay:'2012-12-04'}]
+const DEMO_TOTAL = DEMO.reduce((n, d) => n + d.sum, 0)
+const DEMO_PEAK = DEMO.reduce((best, d, i) => (d.sum > DEMO[best].sum ? i : best), 0)
 
-function demoChart(width = 340, height = 112) {
-  const min = Math.min(...DEMO_MONTHLY)
-  const x = (i: number) => (i / (DEMO_MONTHLY.length - 1)) * (width - 8) + 4
-  const y = (v: number) => 8 + (1 - (v - min) / (DEMO_MAX - min)) * (height - 24)
-  const line = DEMO_MONTHLY.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+function demoChart(selected: number, width = 340, height = 118) {
+  const min = Math.min(...DEMO.map(d => d.sum))
+  const max = Math.max(...DEMO.map(d => d.sum))
+  const x = (i: number) => (i / (DEMO.length - 1)) * (width - 10) + 5
+  const y = (v: number) => 10 + (1 - (v - min) / (max - min)) * (height - 26)
+  const line = DEMO.map((d, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(d.sum).toFixed(1)).join(' ')
   return {
     line,
-    area: `${line} L${x(DEMO_MONTHLY.length - 1).toFixed(1)},${height - 4} L4,${height - 4} Z`,
-    peak: { x: x(DEMO_PEAK), y: y(DEMO_MAX) },
+    area: line + ' L' + x(DEMO.length - 1).toFixed(1) + ',' + (height - 4) + ' L5,' + (height - 4) + ' Z',
+    points: DEMO.map((d, i) => ({ x: x(i), y: y(d.sum), d })),
+    selected,
   }
 }
 
-export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onConfigure, onPublic, onSample, onDemo, onAsk }: Props) {
+export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onConfigure, onPublic, onSample, onDemo, onAsk, onTour }: Props) {
   const [dragging, setDragging] = useState(false)
   const [question, setQuestion] = useState('')
+  const [picked, setPicked] = useState(DEMO_PEAK)
   const flow = useRef<HTMLOListElement>(null)
   const chain = useRef<HTMLDivElement>(null)
-  const chart = demoChart()
+  const chart = demoChart(picked)
 
   useEffect(() => {
     if (flow.current) riseIn(flow.current, { stagger: 55, distance: 12, duration: 420 })
@@ -89,30 +95,33 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
       <aside className="hero-demo" aria-label="示例分析预览">
         <header><span>示例 · UCI 骑行日</span><b>真实计算</b></header>
         <p className="demo-question">按月看，租车量怎么变化？</p>
-        <div className="demo-stat"><strong>{DEMO_MAX.toLocaleString()}</strong><span>次 · 最高月 2012-09</span></div>
+        <div className="demo-stat"><strong>{DEMO[picked].sum.toLocaleString()}</strong><span>次 · {DEMO[picked].m}</span></div>
         <div className="demo-chart">
-          <svg viewBox="0 0 340 112" role="img" aria-label="UCI 骑行数据按月的租车总量折线图">
+          <svg viewBox="0 0 340 118" role="img" aria-label="UCI 骑行数据按月的租车总量折线图，可点选月份">
             <defs><linearGradient id="demo-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--obs-lime)" stopOpacity=".26" /><stop offset="100%" stopColor="var(--obs-lime)" stopOpacity="0" /></linearGradient></defs>
-            {[0, 1, 2].map(i => <line key={i} x1="4" x2="336" y1={12 + i * 36} y2={12 + i * 36} stroke="rgba(240,244,250,.08)" strokeDasharray="2 6" />)}
+            {[0, 1, 2].map(i => <line key={i} x1="5" x2="335" y1={14 + i * 36} y2={14 + i * 36} stroke="rgba(70,55,35,.10)" strokeDasharray="2 6" />)}
             <path d={chart.area} fill="url(#demo-area)" />
             <path d={chart.line} fill="none" stroke="var(--obs-lime)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-            <line x1={chart.peak.x} x2={chart.peak.x} y1={chart.peak.y} y2="104" stroke="rgba(240,160,60,.4)" strokeDasharray="3 4" />
-            <circle cx={chart.peak.x} cy={chart.peak.y} r="3.4" fill="var(--obs-void)" stroke="var(--obs-lime)" strokeWidth="1.8" />
-            <text x={chart.peak.x - 8} y={chart.peak.y - 8} textAnchor="end" fontSize="10" fontWeight="600" fill="var(--obs-text)">2012-09 · {DEMO_MAX.toLocaleString()}</text>
+            <line x1={chart.points[picked].x} x2={chart.points[picked].x} y1={chart.points[picked].y} y2="112" stroke="rgba(191,85,34,.4)" strokeDasharray="3 4" />
+            {chart.points.map((p, i) => <g key={p.d.m} role="button" tabIndex={0} aria-label={p.d.m + ' ' + p.d.sum.toLocaleString() + ' 次'} onClick={() => setPicked(i)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setPicked(i) } }} style={{ cursor: 'pointer' }}>
+              <rect x={p.x - 6} y={10} width={12} height={102} fill="transparent" />
+              <circle cx={p.x} cy={p.y} r={i === picked ? 5 : 2.4} fill={i === picked ? 'var(--obs-lime)' : 'var(--obs-surface)'} stroke="var(--obs-lime)" strokeWidth="1.6" />
+            </g>)}
+            <text x={chart.points[picked].x - 8} y={chart.points[picked].y - 8} textAnchor="end" fontSize="10" fontWeight="600" fill="var(--obs-text)">{DEMO[picked].m} · {DEMO[picked].sum.toLocaleString()}</text>
           </svg>
         </div>
-        <dl className="demo-facts">
-          <div><dt>分组</dt><dd>24 个月</dd></div>
-          <div><dt>有效记录</dt><dd>731 天</dd></div>
-          <div><dt>执行</dt><dd>只读 SQL</dd></div>
-        </dl>
-        <div className="demo-proof">
-          <span><i>01</i>计划：按 dteday 月度分组 · 求和 cnt</span>
-          <span><i>02</i>SQL：浏览器内执行，参数与快照留痕</span>
-          <span><i>03</i>来源：任一月可回到原始行</span>
+        <div className="demo-detail" aria-live="polite">
+          <div><span>{DEMO[picked].m}</span><strong>{DEMO[picked].sum.toLocaleString()} 次</strong></div>
+          <p>{DEMO[picked].days} 天 · 单日最高 {DEMO[picked].maxCnt.toLocaleString()}（{DEMO[picked].maxDay}）</p>
+          <p>来源：day.csv 中该月 {DEMO[picked].days} 条日记录；点「用这份数据算一遍」在本机重算全部 {DEMO.length} 个月。</p>
         </div>
-        <button className="text-button demo-cta" onClick={onDemo} disabled={busy}>用这份数据算一遍<ArrowUpRight size={14} /></button>
-        <small>示例数值来自随应用附带的真实 CSV；点击后在本机重新计算，不调用模型。</small>
+        <dl className="demo-facts">
+          <div><dt>分组</dt><dd>{DEMO.length} 个月</dd></div>
+          <div><dt>有效记录</dt><dd>731 天</dd></div>
+          <div><dt>总计</dt><dd>{DEMO_TOTAL.toLocaleString()}</dd></div>
+        </dl>
+        <div className="demo-actions"><button className="text-button demo-cta" onClick={onDemo} disabled={busy}>用这份数据算一遍<ArrowUpRight size={14} /></button><button className="text-button" onClick={onTour} disabled={busy}>60 秒导览</button></div>
+        <small>点折线上的月份查看当月明细；数值来自随附 CSV 的真实聚合，点击后在本机重新计算，不调用模型。</small>
       </aside>
     </div>
 

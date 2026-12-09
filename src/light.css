@@ -210,7 +210,7 @@ footer, .page-footer { color: var(--obs-faint) !important; }
 .main { background-image: radial-gradient(rgba(110, 85, 50, .07) 1px, transparent 1px) !important; }
 
 /* toolbar gradient and checkup ring */
-.workbench-toolbar { background: transparent !important; background-image: none !important; }
+.workbench-toolbar { background: rgba(246,241,230,.94) !important; background-image: none !important; backdrop-filter: blur(8px); }
 .checkup-score {
   background: conic-gradient(var(--obs-lime) var(--checkup-score, 100%), rgba(70,55,35,.12) 0) !important;
   box-shadow: none !important;
