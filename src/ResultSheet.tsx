@@ -111,7 +111,11 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
       <header className="sheet-step"><b>01</b><span>结论与口径</span></header>
       <div className="sheet-body">
         <VerdictHero result={result} labels={labels} selected={selection} onSelect={setSelection} />
-        <p className="verdict-note">{result.finding}</p>
+        <div className="case-summary">
+          <div><b>是什么</b><p>{result.finding}</p></div>
+          <div><b>为什么可信</b><p>浏览器内只读 SQL 计算；{result.points.length} 个分组、{result.usedRows.toLocaleString()} 条有效记录；实际 SQL、参数与快照可在证据里核对。</p></div>
+          <div><b>不能得出</b><p>只描述当前范围内的聚合值，不解释原因，也不能外推为总体或预测。</p></div>
+        </div>
         {result.rateSummary && <div className="verdict-chips">
           <span><b>分子</b> {formatNumber(result.rateSummary.numerator, 0)}</span>
           <span><b>分母</b> {formatNumber(result.rateSummary.denominator, 0)}</span>

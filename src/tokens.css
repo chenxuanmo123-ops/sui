@@ -46,6 +46,7 @@
 
   /* command bar height; the two-row phone layout overrides it in deck.css */
   --deck-h: 58px;
+  --obs-serif: "Songti SC", "Noto Serif SC", Georgia, "Times New Roman", serif;
 
   /* polish-layer aliases */
   --ui-surface: rgba(20, 25, 34, .92);

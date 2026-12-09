@@ -22,6 +22,7 @@ import './tokens.css'
 import './deck.css'
 import './flat.css'
 import './soft.css'
+import './light.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

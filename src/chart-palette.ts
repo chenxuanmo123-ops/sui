@@ -3,17 +3,17 @@
 // deuteranopia and protanopia, and no two marks land in the same hue family.
 // Axis text and grid stay neutral so the data marks carry all the colour.
 
-export const CHART_INK = '#aeb8c6'            // axis text
-export const CHART_VALUE = '#f3f5f9'          // value labels
-export const CHART_ACCENT = '#f0a03c'         // single-series data mark
-export const CHART_ACCENT_BRIGHT = '#ffc46b'  // hover / emphasis
-export const CHART_ACCENT_SOFT = 'rgba(240, 160, 60, .24)'
-export const CHART_GRID = 'rgba(240, 244, 250, .14)'
-export const CHART_REFERENCE = '#a78bfa'
-export const CHART_TOOLTIP_BG = '#141922'
-export const CHART_TOOLTIP_BORDER = 'rgba(240, 160, 60, .35)'
-export const CHART_TOOLTIP_TEXT = '#f3f5f9'
-export const CHART_POINT_RING = '#0c0f14'
+export const CHART_INK = '#5f594d'            // axis text
+export const CHART_VALUE = '#1c1a16'          // value labels
+export const CHART_ACCENT = '#bf5522'         // single-series data mark
+export const CHART_ACCENT_BRIGHT = '#8f3a12'  // hover / emphasis
+export const CHART_ACCENT_SOFT = 'rgba(191, 85, 34, .16)'
+export const CHART_GRID = 'rgba(70, 55, 35, .14)'
+export const CHART_REFERENCE = '#2f5d62'
+export const CHART_TOOLTIP_BG = '#fffdf7'
+export const CHART_TOOLTIP_BORDER = 'rgba(191, 85, 34, .35)'
+export const CHART_TOOLTIP_TEXT = '#1c1a16'
+export const CHART_POINT_RING = '#fffdf7'
 
 // A pie needs one distinguishable colour per slice; ten hues, none adjacent
 // in hue or lightness, so a legend-free slice is still readable.
@@ -30,5 +30,5 @@ export const PIE_COLORS = [
   '#c9b37e', // sand
 ]
 
-export const HEAT_RAMP_POSITIVE = ['#12161d', '#3b2a16', '#7a4d1b', '#c07a24', '#f5b95c']
-export const HEAT_RAMP_NEGATIVE = ['#a78bfa', '#241f3d', '#4c7fe0']
+export const HEAT_RAMP_POSITIVE = ['#fff8ef', '#f7ddc4', '#e9b98d', '#d98a4f', '#bf5522']
+export const HEAT_RAMP_NEGATIVE = ['#2f5d62', '#d9e7e6', '#8fb3b6']

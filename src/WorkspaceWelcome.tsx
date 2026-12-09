@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, ArrowUpRight, Check, FileSpreadsheet, FileText, ScanLine, Table2, Upload } from 'lucide-react'
+import { ArrowUpRight, FileSpreadsheet, FileText, ScanLine, Table2, Upload } from 'lucide-react'
 import { riseIn } from './rise'
 
 type Props = {
@@ -11,6 +11,7 @@ type Props = {
   onPublic: () => void
   onSample: () => void
   onDemo: () => void
+  onAsk: (question: string) => void
 }
 
 const FORMATS = [
@@ -20,8 +21,6 @@ const FORMATS = [
   { accept: '.png,.jpg,.jpeg,.webp', Icon: ScanLine, title: '截图', detail: '视觉转录后核对' },
 ]
 
-// Five stages of the same lane the rest of the app follows. The list is not
-// decoration: every node names a state the workspace actually passes through.
 const STEPS = [
   { title: '读取并体检', detail: '字段类型与完整度' },
   { title: '确认口径', detail: '确认分组、指标与筛选' },
@@ -32,16 +31,31 @@ const STEPS = [
 
 const CHAIN = ['原文件', '参数化 SQL', '结果快照', '可复现包']
 
-const SparkIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8" /></svg>
+// Real monthly sums of cnt from public/demo/uci-bike-sharing-day.csv (2011-01 … 2012-12).
+// This card previews the bundled data; the button recomputes it in the browser.
+const DEMO_MONTHLY = [38189, 48215, 64045, 94870, 135821, 143512, 141341, 136691, 127418, 123511, 102167, 87323, 96744, 103137, 164875, 174224, 195865, 202830, 203607, 214503, 218573, 198841, 152664, 123713]
+const DEMO_MAX = Math.max(...DEMO_MONTHLY)
+const DEMO_PEAK = DEMO_MONTHLY.indexOf(DEMO_MAX)
 
-export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onConfigure, onPublic, onSample, onDemo }: Props) {
+function demoChart(width = 340, height = 112) {
+  const min = Math.min(...DEMO_MONTHLY)
+  const x = (i: number) => (i / (DEMO_MONTHLY.length - 1)) * (width - 8) + 4
+  const y = (v: number) => 8 + (1 - (v - min) / (DEMO_MAX - min)) * (height - 24)
+  const line = DEMO_MONTHLY.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+  return {
+    line,
+    area: `${line} L${x(DEMO_MONTHLY.length - 1).toFixed(1)},${height - 4} L4,${height - 4} Z`,
+    peak: { x: x(DEMO_PEAK), y: y(DEMO_MAX) },
+  }
+}
+
+export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onConfigure, onPublic, onSample, onDemo, onAsk }: Props) {
   const [dragging, setDragging] = useState(false)
+  const [question, setQuestion] = useState('')
   const flow = useRef<HTMLOListElement>(null)
   const chain = useRef<HTMLDivElement>(null)
+  const chart = demoChart()
 
-  // One entrance per visit, transform + opacity only: no loop, no layout work.
-  // riseIn() drops its inline transform when it finishes and does nothing under
-  // prefers-reduced-motion, so the page is fully readable either way.
   useEffect(() => {
     if (flow.current) riseIn(flow.current, { stagger: 55, distance: 12, duration: 420 })
     if (chain.current) riseIn(chain.current, { stagger: 60, distance: 8, duration: 380 })
@@ -58,24 +72,35 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
     <div className="hero-grid">
       <div className="hero-copy">
         <span className="welcome-eyebrow">证据绑定 · 本地计算</span>
-        <h1>把问题，<br /><span>变成能回查的答案。</span></h1>
-        <p>上传表格或表格截图，先用一句话说清要算什么。确认口径后，计算在你的浏览器里执行：图表、只读 SQL 和原始行互相对应。</p>
+        <h1><span className="line">数据不该只是<wbr />被展示，</span><span className="line"><em>它应该被证明。</em></span></h1>
+        <p>把表格或一张截图交给数鉴。它先用一句话说清要算什么，再由你在浏览器里确认、计算；每个数字都能退回到原始行。</p>
+        <form className="hero-ask" onSubmit={event => { event.preventDefault(); const q = question.trim(); if (q) onAsk(q) }}>
+          <input aria-label="分析问题" value={question} onChange={event => setQuestion(event.target.value)} placeholder="问一个关于这份数据的问题…" disabled={busy} />
+          <button type="submit" disabled={busy || !question.trim()}>开始分析</button>
+        </form>
+        <div className="hero-chips">
+          {['按月看，租车量怎么变化？', '天气类型和租车量有什么关系？', '哪一个月最高？'].map(text => <button type="button" key={text} onClick={() => setQuestion(text)}>{text.replace(/，|？/g, '')}</button>)}
+        </div>
         <div className="hero-actions">
-          <button className="primary" onClick={onDemo} disabled={busy}><SparkIcon />用示例走一遍<ArrowRight size={16} /></button>
-          <button className="secondary" onClick={() => onPick()} disabled={busy}><Upload size={16} />上传自己的文件</button>
           <button className="text-button hero-connect" onClick={onConfigure}><span className={configured ? 'is-on' : ''} />{configured ? 'AI 已连接' : '连接 AI 助手'}<ArrowUpRight size={13} /></button>
         </div>
-        <ul className="hero-proof">
-          <li><Check size={14} />AI 只规划，不产生数字</li>
-          <li><Check size={14} />只读 SQL，参数与快照留痕</li>
-          <li><Check size={14} />结果可导出复跑包</li>
-        </ul>
       </div>
 
       <aside className="hero-demo" aria-label="示例分析预览">
         <header><span>示例 · UCI 骑行日</span><b>真实计算</b></header>
         <p className="demo-question">按月看，租车量怎么变化？</p>
-        <div className="demo-stat"><strong>218,573</strong><span>次 · 最高月 2012-09</span></div>
+        <div className="demo-stat"><strong>{DEMO_MAX.toLocaleString()}</strong><span>次 · 最高月 2012-09</span></div>
+        <div className="demo-chart">
+          <svg viewBox="0 0 340 112" role="img" aria-label="UCI 骑行数据按月的租车总量折线图">
+            <defs><linearGradient id="demo-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--obs-lime)" stopOpacity=".26" /><stop offset="100%" stopColor="var(--obs-lime)" stopOpacity="0" /></linearGradient></defs>
+            {[0, 1, 2].map(i => <line key={i} x1="4" x2="336" y1={12 + i * 36} y2={12 + i * 36} stroke="rgba(240,244,250,.08)" strokeDasharray="2 6" />)}
+            <path d={chart.area} fill="url(#demo-area)" />
+            <path d={chart.line} fill="none" stroke="var(--obs-lime)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+            <line x1={chart.peak.x} x2={chart.peak.x} y1={chart.peak.y} y2="104" stroke="rgba(240,160,60,.4)" strokeDasharray="3 4" />
+            <circle cx={chart.peak.x} cy={chart.peak.y} r="3.4" fill="var(--obs-void)" stroke="var(--obs-lime)" strokeWidth="1.8" />
+            <text x={chart.peak.x - 8} y={chart.peak.y - 8} textAnchor="end" fontSize="10" fontWeight="600" fill="var(--obs-text)">2012-09 · {DEMO_MAX.toLocaleString()}</text>
+          </svg>
+        </div>
         <dl className="demo-facts">
           <div><dt>分组</dt><dd>24 个月</dd></div>
           <div><dt>有效记录</dt><dd>731 天</dd></div>
