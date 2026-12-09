@@ -973,3 +973,7 @@ input, select, textarea, .search-input, .result-table-search input {
 .tour-actions .text-button { margin-right: auto; }
 .tour-spot { outline: 2px solid var(--obs-lime); outline-offset: 6px; border-radius: 10px; transition: outline-color .2s; }
 @media (max-width: 520px) { .tour-card { right: 16px; left: 16px; bottom: 16px; width: auto; } }
+
+/* 示例折线：去掉浏览器给 SVG 组的黑框，键盘焦点画在命中圆上 */
+.demo-chart g:focus, .demo-chart g:focus-visible { outline: none; }
+.demo-chart g:focus-visible .hit { stroke: var(--obs-lime); stroke-width: 2; }

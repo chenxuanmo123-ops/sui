@@ -104,10 +104,10 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
             <path d={chart.line} fill="none" stroke="var(--obs-lime)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
             <line x1={chart.points[picked].x} x2={chart.points[picked].x} y1={chart.points[picked].y} y2="112" stroke="rgba(191,85,34,.4)" strokeDasharray="3 4" />
             {chart.points.map((p, i) => <g key={p.d.m} role="button" tabIndex={0} aria-label={p.d.m + ' ' + p.d.sum.toLocaleString() + ' 次'} onClick={() => setPicked(i)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setPicked(i) } }} style={{ cursor: 'pointer' }}>
-              <rect x={p.x - 6} y={10} width={12} height={102} fill="transparent" />
+              <circle className="hit" cx={p.x} cy={p.y} r="9" fill="transparent" />
               <circle cx={p.x} cy={p.y} r={i === picked ? 5 : 2.4} fill={i === picked ? 'var(--obs-lime)' : 'var(--obs-surface)'} stroke="var(--obs-lime)" strokeWidth="1.6" />
             </g>)}
-            <text x={chart.points[picked].x - 8} y={chart.points[picked].y - 8} textAnchor="end" fontSize="10" fontWeight="600" fill="var(--obs-text)">{DEMO[picked].m} · {DEMO[picked].sum.toLocaleString()}</text>
+            <text x={Math.min(296, Math.max(44, chart.points[picked].x))} y={chart.points[picked].y - 12} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--obs-text)" stroke="var(--obs-surface)" strokeWidth="3" paintOrder="stroke">{DEMO[picked].m} · {DEMO[picked].sum.toLocaleString()}</text>
           </svg>
         </div>
         <div className="demo-detail" aria-live="polite">
