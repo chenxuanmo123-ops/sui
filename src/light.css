@@ -337,3 +337,47 @@ footer, .page-footer { color: var(--obs-faint) !important; }
 .verdict-bar { background: linear-gradient(180deg, rgba(184,78,30,.92), rgba(184,78,30,.38)) !important; }
 .verdict-bar:hover, .verdict-bar:focus-visible { background: var(--obs-lime) !important; }
 .verdict-bar.is-on { background: linear-gradient(180deg, #2f5d62, rgba(47,93,98,.5)) !important; box-shadow: none !important; }
+
+/* empty stage (views before data) */
+.empty-stage {
+  background:
+    radial-gradient(820px 460px at 82% -6%, rgba(191,85,34,.10), transparent 62%),
+    radial-gradient(620px 440px at 4% 108%, rgba(47,93,98,.06), transparent 66%),
+    var(--obs-surface) !important;
+  border-color: var(--obs-line) !important;
+  box-shadow: 0 26px 60px rgba(80,55,20,.08) !important;
+}
+.empty-stage-grid {
+  background-image:
+    linear-gradient(to right, rgba(120,95,60,.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(120,95,60,.06) 1px, transparent 1px) !important;
+}
+.empty-stage-glow { background: rgba(191,85,34,.16) !important; opacity: .4 !important; }
+.empty-stage-bar { background: #f3ecdf !important; border-bottom-color: var(--obs-line) !important; color: var(--obs-muted) !important; }
+.empty-stage-signal { color: var(--obs-text) !important; }
+.empty-stage-mode { color: var(--obs-muted) !important; }
+.empty-stage-copy h2 { color: var(--obs-text) !important; }
+.empty-stage-copy > p, .empty-stage-copy small, .empty-stage-kicker, .empty-stage-steps small { color: var(--obs-muted) !important; }
+.empty-stage-steps strong { color: var(--obs-text) !important; }
+.empty-stage-steps li span { color: var(--obs-lime) !important; }
+.empty-stage-actions .secondary { background: var(--obs-surface) !important; color: var(--obs-text) !important; border-color: var(--obs-line-strong) !important; }
+.empty-stage-art .stage-core, .empty-stage-art .stage-readout { color: var(--obs-text) !important; }
+
+/* remaining dark strips with data */
+.manual-mapping { background: var(--obs-surface) !important; border-color: var(--obs-line) !important; }
+.manual-mapping > summary { color: var(--obs-text) !important; }
+.mapping-panel { background: transparent !important; border: 0 !important; }
+.result-trend { background: #f3ecdf !important; color: var(--obs-muted) !important; border-color: var(--obs-line) !important; }
+.investigation-composer { background: var(--obs-surface) !important; border-color: var(--obs-line-strong) !important; color: var(--obs-text) !important; }
+.investigation-composer label, .investigation-composer .composer-label span { color: var(--obs-muted) !important; }
+.investigation-composer textarea, .investigation-composer input { background: transparent !important; color: var(--obs-text) !important; }
+.sql-scope-switch { background: #f3ecdf !important; border-color: var(--obs-line) !important; }
+.sql-search { background: var(--obs-surface) !important; border-color: var(--obs-line) !important; }
+.sql-search input { background: transparent !important; color: var(--obs-text) !important; }
+
+/* The reading block sits in the left column of the ledger row. Two nested
+   two-column grids squeezed its paragraphs to ~67px. Stack them instead. */
+.sheet-block .result-insights { grid-template-columns: minmax(0, 1fr) !important; width: 100%; }
+.insight-sections { display: grid; grid-template-columns: minmax(0, 1fr) !important; gap: 12px; }
+.insight-section { grid-template-columns: 92px minmax(0, 1fr) !important; }
+.insight-section p { font-size: 12.5px !important; line-height: 1.75 !important; }
