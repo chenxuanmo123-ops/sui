@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, ArrowUpRight, FileSpreadsheet, FileText, ScanLine, Table2, Upload } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check, FileSpreadsheet, FileText, ScanLine, Table2, Upload } from 'lucide-react'
 import { riseIn } from './rise'
 
 type Props = {
@@ -10,6 +10,7 @@ type Props = {
   onConfigure: () => void
   onPublic: () => void
   onSample: () => void
+  onDemo: () => void
 }
 
 const FORMATS = [
@@ -31,7 +32,9 @@ const STEPS = [
 
 const CHAIN = ['原文件', '参数化 SQL', '结果快照', '可复现包']
 
-export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onConfigure, onPublic, onSample }: Props) {
+const SparkIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8" /></svg>
+
+export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onConfigure, onPublic, onSample, onDemo }: Props) {
   const [dragging, setDragging] = useState(false)
   const flow = useRef<HTMLOListElement>(null)
   const chain = useRef<HTMLDivElement>(null)
@@ -52,66 +55,63 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
       <span className="welcome-bar-state">本地运行 · 原文件不上传</span>
     </div>
 
-    <div className="deck-main">
-      <div className="deck-lead">
-        <span className="welcome-eyebrow">从一份真实文件开始</span>
-        <h1>把数据放进来，<br /><span>从第一个<span className="nowrap">问题</span>开始。</span></h1>
-        <p>拖入一份表格、报告或表格截图，几秒内完成读取与体检。图表、结论和原始记录互相对应，每个数字都能找到出处。</p>
+    <div className="hero-grid">
+      <div className="hero-copy">
+        <span className="welcome-eyebrow">证据绑定 · 本地计算</span>
+        <h1>把问题，<br /><span>变成能回查的答案。</span></h1>
+        <p>上传表格或表格截图，先用一句话说清要算什么。确认口径后，计算在你的浏览器里执行：图表、只读 SQL 和原始行互相对应。</p>
+        <div className="hero-actions">
+          <button className="primary" onClick={onDemo} disabled={busy}><SparkIcon />用示例走一遍<ArrowRight size={16} /></button>
+          <button className="secondary" onClick={() => onPick()} disabled={busy}><Upload size={16} />上传自己的文件</button>
+          <button className="text-button hero-connect" onClick={onConfigure}><span className={configured ? 'is-on' : ''} />{configured ? 'AI 已连接' : '连接 AI 助手'}<ArrowUpRight size={13} /></button>
+        </div>
+        <ul className="hero-proof">
+          <li><Check size={14} />AI 只规划，不产生数字</li>
+          <li><Check size={14} />只读 SQL，参数与快照留痕</li>
+          <li><Check size={14} />结果可导出复跑包</li>
+        </ul>
+      </div>
 
-        <dl className="deck-facts">
-          <div><dt>单文件上限</dt><dd>30 MB</dd></div>
-          <div><dt>原文件上传</dt><dd>0 字节</dd></div>
-          <div><dt>可在结果上回查</dt><dd>每一行</dd></div>
+      <aside className="hero-demo" aria-label="示例分析预览">
+        <header><span>示例 · UCI 骑行日</span><b>真实计算</b></header>
+        <p className="demo-question">按月看，租车量怎么变化？</p>
+        <div className="demo-stat"><strong>218,573</strong><span>次 · 最高月 2012-09</span></div>
+        <dl className="demo-facts">
+          <div><dt>分组</dt><dd>24 个月</dd></div>
+          <div><dt>有效记录</dt><dd>731 天</dd></div>
+          <div><dt>执行</dt><dd>只读 SQL</dd></div>
         </dl>
+        <div className="demo-proof">
+          <span><i>01</i>计划：按 dteday 月度分组 · 求和 cnt</span>
+          <span><i>02</i>SQL：浏览器内执行，参数与快照留痕</span>
+          <span><i>03</i>来源：任一月可回到原始行</span>
+        </div>
+        <button className="text-button demo-cta" onClick={onDemo} disabled={busy}>用这份数据算一遍<ArrowUpRight size={14} /></button>
+        <small>示例数值来自随应用附带的真实 CSV；点击后在本机重新计算，不调用模型。</small>
+      </aside>
+    </div>
+
+    <div className={'import-strip' + (dragging ? ' is-dragging' : '')}
+      onDragOver={event => { event.preventDefault(); setDragging(true) }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={event => {
+        event.preventDefault()
+        setDragging(false)
+        const file = event.dataTransfer.files[0]
+        if (file) onFile(file)
+      }}>
+      <span className="import-strip-label">导入数据<small>拖到这里，或选择格式</small></span>
+      <button className="primary" disabled={busy} onClick={() => onPick()}><Upload size={16} />选择文件</button>
+      <div className="tray-formats">
+        {FORMATS.map(({ accept, Icon, title, detail }) => <button key={title} onClick={() => onPick(accept)} disabled={busy} title={detail}>
+          <Icon size={15} /><span>{title}</span><ArrowUpRight size={11} />
+        </button>)}
       </div>
-
-      <div className="deck-tray">
-        <div className="tray-head">
-          <span>导入数据</span>
-          <small>CSV · Excel · PDF · 截图</small>
-        </div>
-
-        <div
-          className={'deck-drop' + (dragging ? ' is-dragging' : '')}
-          onDragOver={event => { event.preventDefault(); setDragging(true) }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={event => {
-            event.preventDefault()
-            setDragging(false)
-            const file = event.dataTransfer.files[0]
-            if (file) onFile(file)
-          }}
-        >
-          <span className="tray-icon" aria-hidden="true"><Table2 size={22} strokeWidth={1.5} /></span>
-          <div className="tray-copy">
-            <strong>把文件放在这里</strong>
-            <p>也可以从电脑中选取，全程在本机读取</p>
-          </div>
-          <button className="primary" disabled={busy} onClick={() => onPick()}><Upload size={16} />选择文件<ArrowRight size={16} /></button>
-        </div>
-
-        <div className="tray-formats">
-          {FORMATS.map(({ accept, Icon, title, detail }) => <button key={title} onClick={() => onPick(accept)} disabled={busy} title={detail}>
-            <Icon size={16} />
-            <span>{title}</span>
-            <ArrowUpRight size={12} />
-          </button>)}
-        </div>
-
-        <div className="tray-sources">
-          <button className="text-button" onClick={onPublic} disabled={busy}>
-            <span>从网页载入公开数据</span><small>OWID 能源 · 提交 CSV · 校验 SHA-256</small>
-          </button>
-          <button className="text-button" onClick={onSample} disabled={busy}>
-            <span>载入随应用附带的真实示例</span><small>UCI 骑行日 · 731 天 · 16 字段</small>
-          </button>
-        </div>
-
-        <div className="tray-foot">
-          <span><i className="dot-ok" />原文件不会上传</span>
-          <button className="text-button" onClick={onConfigure}>{configured ? 'AI 已连接' : '连接 AI 助手'}<ArrowUpRight size={12} /></button>
-        </div>
+      <div className="import-strip-sources">
+        <button className="text-button" onClick={onPublic} disabled={busy}>从网页载入公开数据<small>OWID 能源 · 校验 SHA-256</small></button>
+        <button className="text-button" onClick={onSample} disabled={busy}>载入内置示例<small>UCI 骑行日 · 731 天</small></button>
       </div>
+      <span className="import-strip-note"><i className="dot-ok" />原文件不上传 · 单文件 30 MB</span>
     </div>
 
     <div className="deck-lower">

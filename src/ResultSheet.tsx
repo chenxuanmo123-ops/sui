@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowUpRight, CornerDownRight, MousePointer2, ShieldCheck, X } from 'lucide-react'
 import DataChart from './DataChart'
 import { analysisReference } from './chart-model'
-import { download, formatNumber } from './data'
+import { aggregateNames, download, formatNumber } from './data'
 import { chartPNG, chartSVGMarkup, downloadChartPNG } from './chart-image'
 import { ExportMenu } from './ExportMenu'
 import type { ExportItem } from './ExportMenu'
@@ -118,6 +118,16 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
           <span><b>排除</b> {result.rateSummary.excluded} 条未知或缺失</span>
         </div>}
         {result.mapping.rate && <p className="bundle-formula">分子：{labels.field(result.mapping.metric)} = {JSON.stringify(result.mapping.rate.successValue)}；分母：{JSON.stringify(result.mapping.rate.eligibleValues)}。总体比例按总分子 ÷ 总分母计算。</p>}
+        <div className="evidence-receipt" aria-label="这条结论的证据">
+          <span className="receipt-label">证据摘要</span>
+          <button type="button" onClick={() => jumpTo('chart')}><b>计划</b>{labels.field(result.mapping.x)}{result.mapping.timeBucket === 'month' ? ' 按月' : result.mapping.timeBucket === 'year' ? ' 按年' : ''}分组 · {aggregateNames[result.mapping.aggregate]} {labels.field(result.mapping.metric)}</button>
+          <span className="receipt-arrow" aria-hidden="true">→</span>
+          <button type="button" onClick={() => onEvidence(result.id)}><b>SQL</b>只读执行{result.parameters?.length ? ' · ' + result.parameters.length + ' 个参数' : ''}</button>
+          <span className="receipt-arrow" aria-hidden="true">→</span>
+          <button type="button" onClick={() => jumpTo('evidence')}><b>结果</b>{result.points.length} 组 · {result.usedRows.toLocaleString()} 条有效记录</button>
+          <span className="receipt-arrow" aria-hidden="true">→</span>
+          <button type="button" onClick={() => onEvidence(result.id)}><b>来源</b>逐行可回查</button>
+        </div>
         {!result.mapping.rate && onUnit && <UnitDeclaration id={result.id} unit={result.mapping.unit} source={result.unitSource} onSave={unit => onUnit(result.id, unit)} />}
       </div>
     </section>

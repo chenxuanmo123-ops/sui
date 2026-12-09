@@ -555,6 +555,18 @@ export default function App() {
     restore(item); setWorkspaceSection('evidence'); setDataTab('result'); setEvidenceTab(label ? 'rows' : 'method'); setSelectedPoint(label ?? '')
     requestAnimationFrame(() => document.getElementById('workspace-evidence')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
+  const demoPending = useRef(false)
+  async function runDemo() {
+    const demoMapping: Mapping = { x: 'dteday', metric: 'cnt', aggregate: 'sum', filter: '', value: '', from: '', to: '', unit: '', timeBucket: 'month', conditions: [] }
+    if (!dataset) { demoPending.current = true; await loadSampleDataset(); return }
+    try { await run(demoMapping, '示例：按月看租车量怎么变化？') }
+    catch (e) { setError(e instanceof Error ? e.message : '示例计算失败') }
+  }
+  useEffect(() => {
+    if (!demoPending.current || !dataset) return
+    demoPending.current = false
+    void runDemo()
+  }, [dataset])
   async function executeManual() {
     try { await run(mapping, question ? `用户备注：${question}（本次按字段口径执行）` : '按已确认字段口径分析') }
     catch (e) { setError(e instanceof Error ? e.message : '计算失败') }
@@ -773,7 +785,7 @@ export default function App() {
         {view === 'query' && dataset && <SqlConsole key={dataset.fingerprint} dataset={dataset} table={consoleTable} onTable={setConsoleTable} onImport={() => pickFile()} onPublic={() => void loadPublicDataset()} />}
         {view === 'query' && !dataset && <EmptyStage view="query" onImport={() => pickFile()} onPublic={() => void loadPublicDataset()} onSample={() => loadSampleDataset()} onWorkspace={() => setView('workspace')} loading={loading} />}
 
-        {view === 'workspace' && !dataset && <WorkspaceWelcome onPick={pickFile} onFile={file => void importSelectedFile(file)} busy={loading} configured={!!models.defaultProfile} onConfigure={() => setShowModels(true)} onPublic={()=>void loadPublicDataset()} onSample={()=>loadSampleDataset()} />}
+        {view === 'workspace' && !dataset && <WorkspaceWelcome onPick={pickFile} onFile={file => void importSelectedFile(file)} busy={loading} configured={!!models.defaultProfile} onConfigure={() => setShowModels(true)} onPublic={()=>void loadPublicDataset()} onSample={()=>loadSampleDataset()} onDemo={()=>void runDemo()} />}
         <div className="workbench" hidden={view !== 'workspace' || !dataset}>
           <div className="workbench-toolbar">
             <div className="workbench-sections" role="group" aria-label="工作台功能分区">
