@@ -366,6 +366,9 @@ input, select, textarea, .search-input, .result-table-search input {
   position: relative;
 }
 .workspace-welcome::after { content: none; }
+/* One column: the hero gets the full width, and the five-step strip sits under
+   it instead of squeezing the headline into a 320px slot. */
+.workspace-welcome { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; min-height: 0; max-width: 1440px; margin: 0 auto 22px; }
 .welcome-field, .welcome-glow { display: none; }
 
 .welcome-bar {
@@ -466,7 +469,9 @@ input, select, textarea, .search-input, .result-table-search input {
 .tray-formats button:hover:not(:disabled) { color: var(--obs-text); border-color: rgba(240, 160, 60, .45); }
 .tray-sources { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--deck-hair); display: grid; gap: 10px; }
 .tray-sources p { margin: 0; font-size: 10px; color: var(--obs-muted); }
-.tray-sources .text-button { color: var(--obs-cyan); text-align: left; padding: 0; }
+/* Stack the label above its provenance. Side by side, a 265px tray wrapped
+   the label to an orphan character while the meta text squeezed in beside it. */
+.tray-sources .text-button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; color: var(--obs-cyan); text-align: left; padding: 0; }
 .tray-sources .text-button small { display: block; color: var(--obs-faint); font-size: 9px; margin-top: 2px; }
 .tray-foot {
   margin-top: 12px; padding-top: 10px;

@@ -1,0 +1,99 @@
+/* Soft surfaces. The flat layer removed every radius with !important; the deck
+   still reads as one grid of hard rectangles. This layer gives only the surfaces
+   that behave like objects a small radius and, for floating layers, a shadow.
+   Bands, tables, step rows and code stay square — the structure is unchanged. */
+
+/* controls */
+.primary,
+.secondary,
+.text-button,
+.icon-button,
+.segmented button,
+.tabs button,
+.deck-new,
+.deck-pill,
+.deck-model,
+.deck-icon,
+.deck-save summary,
+.tray-formats button,
+.tray-sources .text-button,
+.chart-bottom-actions .text-button,
+.sheet-jump button,
+.result-navigation button,
+.analysis-thread-items button,
+.ai-starters button,
+.ai-msg-actions button,
+.export-menu > summary,
+.export-list button {
+  border-radius: 8px !important;
+}
+
+/* small cards and tiles */
+.question-card,
+.panel,
+.bundle-result,
+.result-sheet-head,
+.sheet-stats > div,
+.scope-summary,
+.branch-row,
+.metric,
+.deck-tray,
+.deck-drop,
+.selected-group,
+.group-context-empty,
+.canvas-data-preview,
+.insight-brief,
+.next-cuts,
+.import-origin,
+.ai-msg,
+.ai-connection {
+  border-radius: 12px !important;
+}
+
+/* floating surfaces */
+.assistant-window,
+.assistant-window.is-docked:not(.expanded),
+.assistant-window.expanded,
+dialog,
+.import-dialog,
+.model-dialog,
+.viz-dialog,
+.command-palette,
+.export-popover,
+.help-dialog {
+  border-radius: 16px !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .55) !important;
+}
+
+/* pills and status chips */
+.status-pill,
+.ui-pill,
+.tag,
+.deck-nav-item b,
+.ai-tab-count,
+.evidence-chip,
+.specimen-state,
+.rate-summary small {
+  border-radius: 999px !important;
+}
+
+/* keep the structural layers square */
+.sheet-block,
+.sheet-step,
+.ledger-row,
+.verdict-hero,
+.result-workspace,
+.bundle-heading,
+.dataset-ribbon,
+.workspace-section,
+pre,
+code,
+table,
+tr,
+td,
+th {
+  border-radius: 0 !important;
+}
+
+/* Keep the word "问题" whole; the line may still break before it. */
+.deck-lead h1 .nowrap { white-space: nowrap; }

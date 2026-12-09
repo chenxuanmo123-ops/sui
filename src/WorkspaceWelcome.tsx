@@ -22,11 +22,11 @@ const FORMATS = [
 // Five stages of the same lane the rest of the app follows. The list is not
 // decoration: every node names a state the workspace actually passes through.
 const STEPS = [
-  { title: '读取并体检', detail: '字段类型、空值、时间范围' },
-  { title: '确认口径', detail: '提问或手动选定分组与指标' },
-  { title: '执行 SQL', detail: '浏览器内只读计算，参数留痕' },
-  { title: '核对来源', detail: '点分组回到构成它的原始记录' },
-  { title: '导出与复现', detail: '报告、Excel、可复跑 SQL 包' },
+  { title: '读取并体检', detail: '字段类型与完整度' },
+  { title: '确认口径', detail: '确认分组、指标与筛选' },
+  { title: '执行 SQL', detail: '只读 SQL，参数留痕' },
+  { title: '核对来源', detail: '点分组回到原始记录' },
+  { title: '导出与复现', detail: '报告、Excel、SQL 包' },
 ]
 
 const CHAIN = ['原文件', '参数化 SQL', '结果快照', '可复现包']
@@ -55,7 +55,7 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
     <div className="deck-main">
       <div className="deck-lead">
         <span className="welcome-eyebrow">从一份真实文件开始</span>
-        <h1>把数据放进来，<br /><span>从第一个问题开始。</span></h1>
+        <h1>把数据放进来，<br /><span>从第一个<span className="nowrap">问题</span>开始。</span></h1>
         <p>拖入一份表格、报告或表格截图，几秒内完成读取与体检。图表、结论和原始记录互相对应，每个数字都能找到出处。</p>
 
         <dl className="deck-facts">

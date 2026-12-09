@@ -21,6 +21,7 @@ import './polish.css'
 import './tokens.css'
 import './deck.css'
 import './flat.css'
+import './soft.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
