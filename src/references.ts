@@ -26,9 +26,12 @@ export const REFERENCE_LIMITS = {
 
 // The assistant's own knowledge base lives in knowledge.ts. Retrieval is the
 // same keyword ranking used for uploaded files; only matched excerpts travel.
+const domainTerms = new Map<ReferenceDoc, string[]>()
 const methodDocs: ReferenceDoc[] = KNOWLEDGE_BASE.entries.map((note, index) => {
   const chunks = chunkText(note.body, 500, 0)
-  return { id: 'knowledge-' + note.key + '-' + index, name: note.title, source: 'method' as const, chunks: chunks.map(text => ({ text })), chars: note.body.length }
+  const doc = { id: 'knowledge-' + note.key + '-' + index, name: note.title, source: 'method' as const, chunks: chunks.map(text => ({ text })), chars: note.body.length }
+  if (note.domainTerms) domainTerms.set(doc, note.domainTerms)
+  return doc
 })
 
 
@@ -113,8 +116,14 @@ export function retrieveReferences(files: ReferenceDoc[], query: string, limit =
   const picked: typeof scored = []
   const perDoc = new Map<string, number>()
   const perSource = { file: 0, method: 0 }
+  const normalized = query.normalize('NFKC').toLowerCase()
   for (const candidate of scored) {
     if (picked.length >= limit) break
+    // Generic words like “ranking” cannot establish an industry. Only our
+    // curated scenario notes require a domain match. Keep BM25 statistics
+    // and retrieval of user-provided documents unchanged.
+    const cues = domainTerms.get(candidate.doc)
+    if (cues && !cues.some(cue => normalized.includes(cue))) continue
     if ((perDoc.get(candidate.doc.id) ?? 0) >= 2) continue
     if (perSource[candidate.doc.source] >= (candidate.doc.source === 'file' ? 3 : 2)) continue
     picked.push(candidate)

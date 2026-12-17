@@ -150,3 +150,25 @@ describe('计算后补查口径', () => {
     expect(reviewReferencesFor(full,[{pairedWith:'other'}],[])).toEqual(full)
   })
 })
+
+describe('内置行业资料的相关性', () => {
+  const industryTitles = new Set(KNOWLEDGE_BASE.entries.filter(n=>n.topic==='场景提示').map(n=>n.title))
+  const industries = (query: string) => retrieveReferences([],query).filter(hit=>industryTitles.has(hit.title)).map(hit=>hit.title)
+  it('骑行量复核保留日均口径，不因单位、汇总、排名召回其他行业', () => {
+    const question = '请按日期字段 dteday 的自然月汇总租车量 cnt，每月求和，单位次。只做一个按月求和的折线图任务，检查月总量和日均排名是否相反。'
+    expect(industries(question)).toEqual([])
+    expect(retrieveReferences([],question).some(r=>r.title.includes('日均排名'))).toBe(true)
+  })
+  it.each([
+    ['地区汇总后按单位排名',''],
+    ['订单收入和退款金额应该如何统计','经营'],
+    ['公顷与亩的播种面积如何换算','农业'],
+    ['发电量与装机容量能相加吗','能源'],
+  ])('场景校验 %s', (query, expected) => {
+    expect(industries(query)).toEqual(expected ? [expect.stringContaining(expected)] : [])
+  })
+  it('允许用户提供的专用文档按原文命中', () => {
+    const file = doc({name:'能源数据补充说明',chunks:[{text:'租车量按日期汇总后分地区排名，单位次。'}]})
+    expect(retrieveReferences([file], '租车量按日期汇总后分地区排名').some(hit=>hit.source==='file')).toBe(true)
+  })
+})
