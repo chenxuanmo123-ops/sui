@@ -1,0 +1,74 @@
+.refined {container-type:inline-size}
+.refined .hero-grid {gap:clamp(24px,4cqw,68px);align-items:center;margin:8px 0}
+.refined .hero-copy {min-width:0}
+.refined .hero-copy h1 {font-size:clamp(32px,4.7cqw,58px);line-height:1.16}
+.refined .hero-copy>p {line-height:1.8;margin:14px 0 18px;font-size:14px;max-width:36em}
+.refined .import-strip {display:grid;grid-template-columns:1fr auto;gap:10px;margin:0;padding:16px;border:1px dashed #b49b7d;border-radius:6px;background:#efe6d5;transition:background .18s,border-color .18s}
+.refined .import-strip.is-dragging {background:#ffe0bd;border-color:#bb4816}
+.refined .import-strip-label {font-size:15px;color:var(--obs-text);font-weight:600}
+.refined .import-strip-label small {font-size:12px;font-weight:400}
+.refined .tray-formats,.refined .import-strip-sources {grid-column:1/-1;display:grid;gap:6px;max-width:none;grid-template-columns:repeat(4,1fr);margin:0;padding:0;border:0}
+.refined .tray-formats button {justify-content:center;min-height:34px;padding:4px;gap:5px;font-size:12px}
+.refined .import-strip-sources {grid-template-columns:1fr 1fr;gap:10px}
+.refined .import-strip-sources button {text-align:left;align-items:flex-start;padding:0;white-space:normal;line-height:1.6}
+.refined .hero-ask {max-width:none;margin-top:16px;background:transparent!important;border:1px solid #bba98e;box-shadow:none!important}
+.refined .hero-ask:focus-within {outline:2px solid #ba511d;outline-offset:2px}
+.refined .hero-chips {gap:6px 12px}
+.refined .hero-chips button {border:none;background:transparent;padding:4px 0;font-size:12px;color:#625442}
+.refined .hero-actions {margin-top:8px}
+.refined .hero-demo {background:#f0e8d9!important;padding:clamp(16px,2.2cqw,34px);border:1px solid #dcd0ba;box-shadow:none!important;min-width:0}
+.refined .demo-stat {display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.refined .demo-stat strong {font-size:clamp(30px,4cqw,54px)}
+.month-control {margin-left:auto;display:flex;align-items:center}
+.month-control button,.month-control select {display:grid;place-items:center;min-height:36px;border:none;background:transparent!important;color:#433828;font:500 13px system-ui;cursor:pointer;padding:4px}
+.month-control button {width:32px}
+.month-control button:disabled {opacity:.35}
+.month-control button:hover:not(:disabled),.refined .hero-chips button:hover {color:#b84e1e}
+.month-ticks,.month-readout {display:flex;justify-content:space-between;font:12px/1.6 system-ui;color:#615746;font-variant-numeric:tabular-nums}
+.month-readout {margin-top:16px;flex-wrap:wrap;gap:6px;font-size:13px}
+.month-readout b {color:#1c1a16}
+.refined .demo-chart g:hover .hit {fill:#bf55222b}
+.refined .demo-facts {margin:16px 0;padding:14px 0;border-block:1px solid #d6c9b4}
+.refined .demo-actions {display:flex;justify-content:space-between;flex-wrap:wrap}
+.refined .hero-demo>small {font-size:12px;margin-top:10px}
+@container (max-width:880px) {
+  .refined .hero-grid {grid-template-columns:minmax(0,1fr)}
+  .refined .hero-copy h1 {font-size:clamp(25px,9cqw,48px)}
+  .refined .import-strip {padding:12px}
+  .refined .tray-formats button {flex-direction:column;min-height:48px}
+  .refined .hero-demo {order:2}
+  .refined .month-control {margin:0}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .refined .trace {stroke-dasharray:1;animation:draw-series .85s .45s ease-out backwards}
+  .refined .demo-stat strong {animation:read-value .2s ease-out}
+  .refined button svg,.deck-nav-item svg {transition:transform .18s ease-out}
+  .refined button:enabled:hover svg,.deck-nav-item:hover svg {transform:translateY(-2px)}
+  .refined button:active svg {transform:translateY(0)}
+  @keyframes draw-series {from {stroke-dashoffset:1}}
+  @keyframes read-value {from {opacity:.45;transform:translateY(3px)}}
+}
+
+.refined .welcome-bar {margin-bottom:10px}
+.refined .demo-facts {justify-content:space-between;gap:8px}
+.refined .demo-facts dt,.refined .import-strip-sources small {font-size:11px}
+.refined .demo-actions button,.refined .import-strip-sources button {font-size:13px}
+.refined .demo-actions .demo-cta {color:#a44117;font-weight:600}
+.refined .hero-chips {margin-top:6px}
+.refined .hero-chips button {min-height:32px}
+.refined .hero-ask button:disabled {color:#705c43;opacity:1}
+.workbench-toolbar {background:#f6f1e6!important;top:var(--deck-h)}
+@media(max-width:860px) {
+  .app-deck {height:auto;min-height:var(--deck-h)}
+  .workbench-toolbar {position:relative!important;top:auto}
+  .refined .month-ticks {font-size:10px}
+}
+@media(min-width:981px) and (max-height:760px) {
+  .refined .hero-demo {padding:18px 24px}
+  .refined .demo-facts {margin:10px 0;padding:10px 0}
+  .refined .hero-copy h1 {font-size:clamp(32px,4.2cqw,50px)}
+  .refined .hero-copy>p {margin:10px 0}
+  .refined .hero-actions {margin-top:0}
+  .refined .hero-ask {margin-top:12px}
+  .refined .welcome-bar {margin:0;padding:6px 0}
+}

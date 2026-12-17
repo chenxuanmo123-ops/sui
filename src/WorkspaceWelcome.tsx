@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, FileSpreadsheet, FileText, ScanLine, Table2, Upload } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ArrowUpRight, FileSpreadsheet, FileText, ScanLine, Table2, Upload } from 'lucide-react'
 import { riseIn } from './rise'
 
 type Props = {
@@ -63,11 +63,19 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
   const chart = demoChart(picked)
 
   useEffect(() => {
-    if (flow.current) riseIn(flow.current, { stagger: 55, distance: 12, duration: 420 })
-    if (chain.current) riseIn(chain.current, { stagger: 60, distance: 8, duration: 380 })
+    const element = flow.current
+    if (!element) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      if (flow.current) riseIn(flow.current, { stagger: 55, distance: 12, duration: 420 })
+      if (chain.current) riseIn(chain.current, { stagger: 60, distance: 8, duration: 380 })
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
   }, [])
 
-  return <section className="workspace-welcome" aria-label="开始数据分析">
+  return <section className="workspace-welcome refined" aria-label="开始数据分析">
     <div className="welcome-field" aria-hidden="true"><span className="welcome-glow welcome-glow-a" /><span className="welcome-glow welcome-glow-b" /></div>
 
     <div className="welcome-bar">
@@ -79,9 +87,32 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
       <div className="hero-copy">
         <span className="welcome-eyebrow">证据绑定 · 本地计算</span>
         <h1><span className="line">数据不该只是<wbr />被展示，</span><span className="line"><em>它应该被证明。</em></span></h1>
-        <p>把表格或一张截图交给数鉴。它先用一句话说清要算什么，再由你在浏览器里确认、计算；每个数字都能退回到原始行。</p>
+        <p>导入表格、报告或截图，在本机计算，随时回查原始记录。</p>
+    <div className={'import-strip' + (dragging ? ' is-dragging' : '')}
+      onDragOver={event => { event.preventDefault(); setDragging(true) }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
+      onDrop={event => {
+        event.preventDefault()
+        setDragging(false)
+        const file = event.dataTransfer.files[0]
+        if (file) onFile(file)
+      }}>
+      <span className="import-strip-label">拖入文件<small>单文件最大 30 MB</small></span>
+      <button className="primary" disabled={busy} onClick={() => onPick()}><Upload size={16} />选择文件</button>
+      <div className="tray-formats">
+        {FORMATS.map(({ accept, Icon, title, detail }) => <button key={title} onClick={() => onPick(accept)} disabled={busy} title={detail}>
+          <Icon size={15} /><span>{title}</span><ArrowUpRight size={11} />
+        </button>)}
+      </div>
+      <div className="import-strip-sources">
+        <button className="text-button" onClick={onPublic} disabled={busy}>公开数据<small>OWID 能源 · 校验 SHA-256</small></button>
+        <button className="text-button" onClick={onSample} disabled={busy}>载入示例<small>UCI 骑行日 · 731 天</small></button>
+      </div>
+
+    </div>
+
         <form className="hero-ask" onSubmit={event => { event.preventDefault(); const q = question.trim(); if (q) onAsk(q) }}>
-          <input aria-label="分析问题" value={question} onChange={event => setQuestion(event.target.value)} placeholder="问一个关于这份数据的问题…" disabled={busy} />
+          <input aria-label="分析问题" value={question} onChange={event => setQuestion(event.target.value)} placeholder="用骑行示例提问…" disabled={busy} />
           <button type="submit" disabled={busy || !question.trim()}>开始分析</button>
         </form>
         <div className="hero-chips">
@@ -95,25 +126,36 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
       <aside className="hero-demo" aria-label="示例分析预览">
         <header><span>示例 · UCI 骑行日</span><b>真实计算</b></header>
         <p className="demo-question">按月看，租车量怎么变化？</p>
-        <div className="demo-stat"><strong>{DEMO[picked].sum.toLocaleString()}</strong><span>次 · {DEMO[picked].m}</span></div>
+        <div className="demo-stat"><strong key={picked}>{DEMO[picked].sum.toLocaleString()}</strong><span>次</span>
+          <div className="month-control">
+            <button aria-label="上个月" disabled={!picked} onClick={() => setPicked(picked - 1)}><ChevronLeft size={16}/></button>
+            <select aria-label="查看月份" value={picked} onChange={event => setPicked(Number(event.target.value))}>
+              {DEMO.map((d,i) => <option key={d.m} value={i}>{d.m}</option>)}
+            </select>
+            <button aria-label="下个月" disabled={picked === DEMO.length - 1} onClick={() => setPicked(picked + 1)}><ChevronRight size={16}/></button>
+          </div>
+        </div>
         <div className="demo-chart">
-          <svg viewBox="0 0 340 118" role="img" aria-label="UCI 骑行数据按月的租车总量折线图，可点选月份">
+          <svg viewBox="0 0 340 118" role="group" aria-label="UCI 骑行数据按月的租车总量折线图，可点选月份">
             <defs><linearGradient id="demo-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--obs-lime)" stopOpacity=".26" /><stop offset="100%" stopColor="var(--obs-lime)" stopOpacity="0" /></linearGradient></defs>
             {[0, 1, 2].map(i => <line key={i} x1="5" x2="335" y1={14 + i * 36} y2={14 + i * 36} stroke="rgba(70,55,35,.10)" strokeDasharray="2 6" />)}
             <path d={chart.area} fill="url(#demo-area)" />
-            <path d={chart.line} fill="none" stroke="var(--obs-lime)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+            <path className="trace" pathLength="1" d={chart.line} fill="none" stroke="var(--obs-lime)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
             <line x1={chart.points[picked].x} x2={chart.points[picked].x} y1={chart.points[picked].y} y2="112" stroke="rgba(191,85,34,.4)" strokeDasharray="3 4" />
-            {chart.points.map((p, i) => <g key={p.d.m} role="button" tabIndex={0} aria-label={p.d.m + ' ' + p.d.sum.toLocaleString() + ' 次'} onClick={() => setPicked(i)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setPicked(i) } }} style={{ cursor: 'pointer' }}>
+            {chart.points.map((p, i) => <g key={p.d.m} role="button" tabIndex={i === picked ? 0 : -1} aria-pressed={i === picked} aria-label={p.d.m + ' ' + p.d.sum.toLocaleString() + ' 次'} onClick={() => setPicked(i)} onKeyDown={event => { if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                event.preventDefault()
+                const next = event.key === 'ArrowRight' ? event.currentTarget.nextElementSibling : event.currentTarget.previousElementSibling
+                if (next instanceof SVGGElement) { next.focus(); setPicked(i + (event.key === 'ArrowRight' ? 1 : -1)) }
+              } else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setPicked(i) } }} style={{ cursor: 'pointer' }}>
               <circle className="hit" cx={p.x} cy={p.y} r="9" fill="transparent" />
               <circle cx={p.x} cy={p.y} r={i === picked ? 5 : 2.4} fill={i === picked ? 'var(--obs-lime)' : 'var(--obs-surface)'} stroke="var(--obs-lime)" strokeWidth="1.6" />
             </g>)}
-            <text x={Math.min(296, Math.max(44, chart.points[picked].x))} y={chart.points[picked].y - 12} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--obs-text)" stroke="var(--obs-surface)" strokeWidth="3" paintOrder="stroke">{DEMO[picked].m} · {DEMO[picked].sum.toLocaleString()}</text>
           </svg>
+          <div className="month-ticks"><span>2011.01</span><span>2011.07</span><span>2012.01</span><span>2012.07</span><span>2012.12</span></div>
         </div>
-        <div className="demo-detail" aria-live="polite">
-          <div><span>{DEMO[picked].m}</span><strong>{DEMO[picked].sum.toLocaleString()} 次</strong></div>
-          <p>{DEMO[picked].days} 天 · 单日最高 {DEMO[picked].maxCnt.toLocaleString()}（{DEMO[picked].maxDay}）</p>
-          <p>来源：day.csv 中该月 {DEMO[picked].days} 条日记录；点「用这份数据算一遍」在本机重算全部 {DEMO.length} 个月。</p>
+        <div className="month-readout" aria-live="polite">
+          <span>{DEMO[picked].days} 天 · 日均 <b>{(DEMO[picked].sum / DEMO[picked].days).toLocaleString('zh-CN',{maximumFractionDigits:1})}</b> 次</span>
+          <span>{DEMO[picked].maxDay.slice(5).replace('-', '/')} 峰值 <b>{DEMO[picked].maxCnt.toLocaleString()}</b> 次</span>
         </div>
         <dl className="demo-facts">
           <div><dt>分组</dt><dd>{DEMO.length} 个月</dd></div>
@@ -121,31 +163,8 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
           <div><dt>总计</dt><dd>{DEMO_TOTAL.toLocaleString()}</dd></div>
         </dl>
         <div className="demo-actions"><button className="text-button demo-cta" onClick={onDemo} disabled={busy}>用这份数据算一遍<ArrowUpRight size={14} /></button><button className="text-button" onClick={onTour} disabled={busy}>60 秒导览</button></div>
-        <small>点折线上的月份查看当月明细；数值来自随附 CSV 的真实聚合，点击后在本机重新计算，不调用模型。</small>
+        <small>点选折线或用方向键切换月份。示例在本机重算，无需 AI。</small>
       </aside>
-    </div>
-
-    <div className={'import-strip' + (dragging ? ' is-dragging' : '')}
-      onDragOver={event => { event.preventDefault(); setDragging(true) }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={event => {
-        event.preventDefault()
-        setDragging(false)
-        const file = event.dataTransfer.files[0]
-        if (file) onFile(file)
-      }}>
-      <span className="import-strip-label">导入数据<small>拖到这里，或选择格式</small></span>
-      <button className="primary" disabled={busy} onClick={() => onPick()}><Upload size={16} />选择文件</button>
-      <div className="tray-formats">
-        {FORMATS.map(({ accept, Icon, title, detail }) => <button key={title} onClick={() => onPick(accept)} disabled={busy} title={detail}>
-          <Icon size={15} /><span>{title}</span><ArrowUpRight size={11} />
-        </button>)}
-      </div>
-      <div className="import-strip-sources">
-        <button className="text-button" onClick={onPublic} disabled={busy}>从网页载入公开数据<small>OWID 能源 · 校验 SHA-256</small></button>
-        <button className="text-button" onClick={onSample} disabled={busy}>载入内置示例<small>UCI 骑行日 · 731 天</small></button>
-      </div>
-      <span className="import-strip-note"><i className="dot-ok" />原文件不上传 · 单文件 30 MB</span>
     </div>
 
     <div className="deck-lower">
@@ -167,3 +186,4 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
     </div>
   </section>
 }
+
