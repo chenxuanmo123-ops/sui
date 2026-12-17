@@ -158,3 +158,71 @@
 @media(max-width:860px) {
   .app-shell .assistant-window.is-docked:not(.expanded) {box-shadow:0 0 0 16px #f6f1e6!important}
 }
+
+.app-shell .sheet .result-sheet-head {scroll-margin-top:calc(var(--sheet-inset, 95px) + 10px)}
+.app-shell .refined .demo-actions .demo-cta {
+  display:inline-flex;align-items:center;gap:8px;
+  min-height:40px;padding:8px 14px!important;
+  background:#ad4318!important;color:#fff4e5!important;
+  border-radius:var(--radius-control)!important;
+}
+.app-shell .refined .demo-actions .demo-cta:hover {background:#94350d!important}
+@media (max-width:860px) {
+  .app-shell .sheet .sheet-jump {position:sticky;z-index:6;top:var(--sheet-inset, 95px);padding-block:7px;gap:4px}
+  .app-shell .sheet .sheet-block {scroll-margin-top:calc(var(--sheet-inset, 95px) + 62px)}
+  .app-shell .sheet-jump button {padding:0 6px;min-height:36px;justify-content:center;flex:1 1 auto}
+}
+@media (max-width:430px) {
+  .app-shell .sheet .sheet-jump button span {display:none}
+  .app-shell .sheet .sheet-jump button {font-size:12px;padding:0 4px;gap:0}
+  .app-shell .deck-new {padding:0 8px;gap:4px}
+  .app-shell .deck-tail {gap:3px}
+  .app-shell .deck-tail :is(.deck-pill,.deck-model,.deck-icon,.deck-save summary) {min-width:32px;width:32px;padding:0;justify-content:center}
+  .app-shell .refined .demo-actions {gap:8px}
+}
+@media (max-width:359px) {
+  .app-shell .app-deck {padding-inline:7px;column-gap:5px}
+  .app-shell .deck-new span {font-size:11px}
+  .app-shell .sheet .sheet-jump button {font-size:11px}
+}
+
+.app-shell .deck-nav-item .nav-short {display:none}
+@media (max-width:860px) {
+  .app-shell .app-deck {background:#f6f1e6!important}
+  .app-shell .workbench-toolbar {z-index:1!important;box-shadow:none!important}
+  .app-shell .deck-nav {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));height:auto;gap:2px;padding:4px 0 0}
+  .app-shell .deck-nav-group {display:contents}
+  .app-shell .deck-nav .deck-nav-item {
+    width:100%;min-width:0;height:47px!important;min-height:44px;
+    flex-direction:column;justify-content:center;align-items:center;
+    padding:3px 0;gap:3px;font-size:11px;line-height:1.2;
+  }
+  .app-shell .deck-nav .deck-nav-item :is(span,b),.app-shell .deck-nav .deck-nav-item::before {display:none}
+  .app-shell .deck-nav .deck-nav-item span.nav-short {display:block}
+  .app-shell .deck-nav .deck-nav-item svg {display:block;width:16px;height:16px}
+  .app-shell .month-review .mr-foot,.app-shell .refined .hero-copy>p {text-wrap:pretty}
+  .app-shell .month-review .mr-label + div p {text-wrap:pretty}
+  .app-shell .month-review .mr-controls + small {display:block;text-wrap:pretty}
+}
+
+.month-review .mr-label + div p span {display:inline-block}
+.app-shell .sheet [data-tour]:empty {display:none}
+.app-shell .sheet .tour-card {
+  position:relative;inset:auto;z-index:auto;width:100%;
+  margin:20px 0;padding:14px 18px;background:#f8eedc;
+  box-shadow:0 3px 12px #674d3112;border-radius:var(--radius-panel);
+}
+.app-shell .sheet .tour-card h3 {margin-top:4px}
+.app-shell .sheet .tour-card p {margin-top:6px}
+.app-shell .sheet .tour-card .tour-actions {margin-top:8px}
+.app-shell .sheet .tour-spot {outline-width:1px;outline-offset:4px}
+@media(min-width:1000px) {
+  .app-shell .sheet .tour-card {display:grid;grid-template-columns:1fr auto;column-gap:20px;align-items:center}
+  .app-shell .tour-card header {grid-column:1/-1}
+  .app-shell .tour-card .tour-actions {grid-column:2;grid-row:2/4}
+}
+@media (max-width:430px) {
+  .app-shell .sheet .tour-card {padding:10px}
+  .app-shell .sheet .tour-card h3 {font-size:17px}
+  .app-shell .sheet .tour-card .tour-actions {gap:5px;flex-wrap:wrap}
+}

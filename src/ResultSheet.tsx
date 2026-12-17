@@ -68,6 +68,14 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
   useEffect(() => {
     if (hidden) return
     let frameId = 0
+    const header = document.querySelector<HTMLElement>('.app-deck')
+    const article = document.getElementById('result-' + result.id)
+    const updateInset = () => {
+      if (header) article?.style.setProperty('--sheet-inset', header.offsetHeight + 'px')
+    }
+    const observer = new ResizeObserver(updateInset)
+    updateInset()
+    if (header) observer.observe(header)
     const read = () => {
       frameId = 0
       let current: SheetStep = 'conclusion'
@@ -76,7 +84,6 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
         if (node && node.getBoundingClientRect().top <= 168) current = key
       }
       setStep(previous => (previous === current ? previous : current))
-      const article = document.getElementById('result-' + result.id)
       if (article) {
         const rect = article.getBoundingClientRect()
         const span = Math.max(1, rect.height - window.innerHeight * 0.55)
@@ -87,7 +94,7 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
     const onScroll = () => { if (!frameId) frameId = window.requestAnimationFrame(read) }
     read()
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => { window.removeEventListener('scroll', onScroll); if (frameId) window.cancelAnimationFrame(frameId) }
+    return () => { observer.disconnect(); window.removeEventListener('scroll', onScroll); if (frameId) window.cancelAnimationFrame(frameId) }
   }, [hidden, result.id])
 
   const jumpTo = (key: SheetStep) => {
@@ -112,12 +119,15 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
       <header className="sheet-step"><b>01</b><span>结论与口径</span></header>
       <div className="sheet-body">
         <MonthReview key={result.id} result={result} dataset={dataset} onRows={month=>{ setSelection(month); onEvidence(result.id,month) }} />
+        <div data-tour="months" />
         <VerdictHero result={result} labels={labels} selected={selection} onSelect={setSelection} />
+        <div data-tour="peak" />
         <div className="case-summary">
           <div><b>是什么</b><p>{result.finding}</p></div>
           <div><b>为什么可信</b><p>浏览器内只读 SQL 计算；{result.points.length} 个分组、{result.usedRows.toLocaleString()} 条有效记录；实际 SQL、参数与快照可在证据里核对。</p></div>
           <div><b>不能得出</b><p>只描述当前范围内的聚合值，不解释原因，也不能外推为总体或预测。</p></div>
         </div>
+        <div data-tour="summary" />
         {result.rateSummary && <div className="verdict-chips">
           <span><b>分子</b> {formatNumber(result.rateSummary.numerator, 0)}</span>
           <span><b>分母</b> {formatNumber(result.rateSummary.denominator, 0)}</span>
@@ -134,6 +144,7 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
           <span className="receipt-arrow" aria-hidden="true">→</span>
           <button type="button" onClick={() => onEvidence(result.id)}><b>来源</b>逐行可回查</button>
         </div>
+        <div data-tour="receipt" />
         {!result.mapping.rate && onUnit && <details className="unit-decl-fold"><summary>指标单位：{result.mapping.unit || '未声明'}{result.unitSource === 'user' ? '（由你声明）' : '（点开声明，不参与计算）'}</summary><UnitDeclaration id={result.id} unit={result.mapping.unit} source={result.unitSource} onSave={unit => onUnit(result.id, unit)} /></details>}
       </div>
     </section>
@@ -141,6 +152,7 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
     <section className="sheet-block" id={'sheet-chart-' + result.id} data-step="chart" aria-label="步骤二 图表与分组">
       <header className="sheet-step"><b>02</b><span>图表与分组</span></header>
       <div className="sheet-body">
+        <div data-tour="chart" />
         <div className="result-body">
           <div className="result-visual">
             <div className="chart-action-line"><label className="group-locator">定位分组<select aria-label="定位图表分组" value={selection} onChange={e => setSelection(e.target.value)}><option value="">点击图形或选择分组</option>{result.points.map(p => <option key={p.label} value={p.label}>{labels.value(result.mapping.x, p.label)}</option>)}</select></label><div className="segmented compact result-chart-kind" aria-label="结果图表类型"><button aria-pressed={chartKind === 'line'} className={chartKind === 'line' ? 'active' : ''} onClick={() => setChartKind('line')}>折线</button><button aria-pressed={chartKind === 'bar'} className={chartKind === 'bar' ? 'active' : ''} onClick={() => setChartKind('bar')}>柱状</button></div><span><MousePointer2 size={14} />选中分组后，查看来源或继续追问</span></div><div className="result-chart-table"><DataChart reference={analysisReference(result)} interaction="select" compact chartId={'bundle-chart-' + result.id} points={result.points} metric={titleOf} unit={result.mapping.unit} kind={chartKind} selected={selection} facetField={result.mapping.x} exportFrame={frame} onSelect={setSelection} />

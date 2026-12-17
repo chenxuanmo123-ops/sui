@@ -76,7 +76,7 @@ export default function MonthReview({result,dataset,onRows}: Props) {
         <div className="mr-label"><ArrowLeftRight size={16}/>口径核验 · {title}</div>
         <div aria-live="polite">
           <h4>{flipped ? '月总量和日均的排名相反' : '月总量与日均对照'}</h4>
-          <p>{b.label} 比 {a.label}，总量{change(a.total,b.total)}，日均{change(a.daily,b.daily)}。</p>
+          <p>{b.label} 比 {a.label}，<span>总量{change(a.total,b.total)}，</span><span>日均{change(a.daily,b.daily)}。</span></p>
         </div>
         <div className="mr-controls">
           {pair.map((m,i)=><div key={i}>

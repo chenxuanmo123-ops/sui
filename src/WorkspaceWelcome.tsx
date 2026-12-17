@@ -87,7 +87,7 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
       <div className="hero-copy">
         <span className="welcome-eyebrow">证据绑定 · 本地计算</span>
         <h1><span className="line">数据不该只是<wbr />被展示，</span><span className="line"><em>它应该被证明。</em></span></h1>
-        <p>导入表格、报告或截图，在本机分析，逐行核对。</p>
+        <p>导入表格或截图，在本机分析并核对原始记录。</p>
     <div className={'import-strip' + (dragging ? ' is-dragging' : '')}
       onDragOver={event => { event.preventDefault(); setDragging(true) }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
@@ -105,7 +105,7 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
         </button>)}
       </div>
       <div className="import-strip-sources">
-        <button className="text-button" onClick={onPublic} disabled={busy}>公开数据<small>OWID 能源 · 校验 SHA-256</small></button>
+        <button className="text-button" onClick={onPublic} disabled={busy}>公开数据<small>OWID 能源数据</small></button>
         <button className="text-button" onClick={onSample} disabled={busy}>载入示例<small>UCI 骑行日 · 731 天</small></button>
       </div>
 
@@ -124,8 +124,8 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
       </div>
 
       <aside className="hero-demo" aria-label="示例分析预览">
-        <header><span>示例 · UCI 骑行日</span><b>真实计算</b></header>
-        <p className="demo-question">按月看，租车量怎么变化？</p>
+        <header><span>UCI 共享单车 · 骑行示例</span><b>月度预览</b></header>
+        <p className="demo-question">每月租车量</p>
         <div className="demo-stat"><strong key={picked}>{DEMO[picked].sum.toLocaleString()}</strong><span>次</span>
           <div className="month-control">
             <button aria-label="上个月" disabled={!picked} onClick={() => setPicked(picked - 1)}><ChevronLeft size={16}/></button>
@@ -163,7 +163,7 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
           <div><dt>总计</dt><dd>{DEMO_TOTAL.toLocaleString()}</dd></div>
         </dl>
         <div className="demo-actions"><button className="text-button demo-cta" onClick={onDemo} disabled={busy}>核对月总量和日均<ArrowUpRight size={14} /></button><button className="text-button" onClick={onTour} disabled={busy}>60 秒导览</button></div>
-        <small>总量更高，每天骑车的人次也更多吗？用完整的日记录核对。</small>
+        <small>月总量更高，日均也会更高吗？点击核对，在本机重算。</small>
       </aside>
     </div>
 

@@ -59,6 +59,10 @@ const CompareView = lazy(() => import('./CompareView'))
 const AiWorkbench = lazy(() => import('./AiWorkbench'))
 type View = WorkspaceView
 
+const SHORT_LABELS = {
+  workspace:'分析', explore:'探索', compare:'对比', query:'SQL', prepare:'处理', source:'来源', branches:'分支',
+} as const
+
 const NAV_GROUPS = [
   { label: '分析', items: [
     { key: 'workspace', label: '分析工作台', icon: BarChart3 },
@@ -571,23 +575,33 @@ export default function App() {
     setAssistantOpen(true)
   }, [dataset])
   const demoPending = useRef(false)
+  const showDemoResult = useRef(false)
   async function runDemo() {
     const demoMapping: Mapping = { x: 'dteday', metric: 'cnt', aggregate: 'sum', filter: '', value: '', from: '', to: '', unit: '次', timeBucket: 'month', conditions: [] }
     if (!dataset) { demoPending.current = true; await loadSampleDataset(); return }
+    showDemoResult.current = !tourPending.current
     try { await run(demoMapping, '示例：月租车总量更高，日均也更高吗？') }
-    catch (e) { setError(e instanceof Error ? e.message : '示例计算失败') }
+    catch (e) { showDemoResult.current = tourPending.current = false; setError(e instanceof Error ? e.message : '示例计算失败') }
   }
   const tourPending = useRef(false)
   const [tourOpen, setTourOpen] = useState(false)
   function startTour() { tourPending.current = true; void runDemo() }
   useEffect(() => {
-    if (!tourPending.current || !active) return
+    if (!active) return
+    if (showDemoResult.current) {
+      showDemoResult.current = false
+      if (window.matchMedia('(max-width: 860px)').matches) {
+        document.querySelector('.manual-bundle .result-sheet-head')?.scrollIntoView({block:'start',behavior:'instant'})
+      }
+    }
+    if (!tourPending.current) return
     tourPending.current = false
     setTourOpen(true)
   }, [active])
   useEffect(() => {
     if (!demoPending.current || !dataset) return
     demoPending.current = false
+    if (dataset.originalFileHash !== SAMPLE_DATA_SHA256) { tourPending.current = false; return }
     void runDemo()
   }, [dataset])
   async function executeManual() {
@@ -765,7 +779,7 @@ export default function App() {
       <nav className="deck-nav" aria-label="功能导航">
         {NAV_GROUPS.map(group => <div className="deck-nav-group" key={group.label}>
           {group.items.map(({ key, label, icon: Icon }) => <button key={key} className={'deck-nav-item'+(view===key?' active':'')} aria-label={label} title={label} aria-current={view===key?'page':undefined} onClick={()=>setView(key as View)}>
-            <Icon size={15}/><span>{label}</span>{key==='branches'&&history.length>0&&<b>{history.length}</b>}
+            <Icon size={15}/><span>{label}</span><span className="nav-short">{SHORT_LABELS[key]}</span>{key==='branches'&&history.length>0&&<b>{history.length}</b>}
           </button>)}
         </div>)}
       </nav>
