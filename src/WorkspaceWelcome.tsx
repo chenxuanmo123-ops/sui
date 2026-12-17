@@ -162,8 +162,8 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
           <div><dt>有效记录</dt><dd>731 天</dd></div>
           <div><dt>总计</dt><dd>{DEMO_TOTAL.toLocaleString()}</dd></div>
         </dl>
-        <div className="demo-actions"><button className="text-button demo-cta" onClick={onDemo} disabled={busy}>用这份数据算一遍<ArrowUpRight size={14} /></button><button className="text-button" onClick={onTour} disabled={busy}>60 秒导览</button></div>
-        <small>点选折线或用方向键切换月份。示例在本机重算，无需 AI。</small>
+        <div className="demo-actions"><button className="text-button demo-cta" onClick={onDemo} disabled={busy}>核对月总量和日均<ArrowUpRight size={14} /></button><button className="text-button" onClick={onTour} disabled={busy}>60 秒导览</button></div>
+        <small>总量更高，每天骑车的人次也更多吗？用完整的日记录核对。</small>
       </aside>
     </div>
 

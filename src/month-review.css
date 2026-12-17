@@ -1,0 +1,41 @@
+.sheet .month-review {
+  container-type:inline-size;
+  background:#f3ebdc;
+  border-block:1px solid #d9cbb6;
+  padding:18px clamp(12px,2vw,28px);
+  margin:12px 0 22px;
+  color:#342b21;
+  font:14px/1.65 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.month-review .mr-body {display:grid;grid-template-columns: minmax(0,1.15fr) minmax(0,1fr);gap:26px;align-items:center}
+.month-review .mr-label,.month-review button {display:inline-flex;align-items:center;gap:6px;color:#963909;font-size:13px;font-weight:600}
+.month-review h4 {font-size:clamp(18px,2.4cqw,26px);font-weight:620;letter-spacing:0;margin:3px 0 5px;color:#28221c}
+.month-review p {font-size:14px;line-height:1.75;color:#463a2c;margin:0}
+.month-review .mr-controls,.month-review .mr-foot,.month-review .mr-controls>div {display:flex;align-items:center;flex-wrap:wrap;gap:5px 16px}
+.month-review .mr-controls {margin:14px 0 8px}
+.month-review .mr-controls>div {gap:6px}
+.month-review select {min-width:102px;height:36px;font:500 14px system-ui;background:#f7efdf!important;color:#30271b;border:1px solid #baaa94;border-radius:5px;padding:4px 8px;cursor:pointer}
+.month-review button {background:transparent!important;border:none;padding:4px 2px;min-height:36px;font-weight:500;cursor:pointer}
+.month-review button:hover {text-decoration:underline;text-underline-offset:4px}
+.month-review .mr-controls button {color:#26547a}
+.month-review .mr-foot {border-top:1px solid #dbcebb;margin-top:14px;padding-top:8px}
+.month-review .mr-foot>span {margin-right:auto}
+.month-review .mr-foot,.month-review small,.month-review summary {font-size:12px;color:#605442}
+.month-review .mr-skipped summary {cursor:pointer;padding:7px 0}
+.month-review .mr-skipped button {margin-right:12px}
+.month-review svg[role=img] {width:100%;height:auto;max-width:480px;justify-self:center;overflow:visible}
+@container(max-width:750px) {
+  .month-review .mr-body {grid-template-columns:minmax(0,1fr);gap:16px}
+  .month-review .mr-foot>span {flex-basis:100%}
+}
+@container(max-width:404px) {
+  .month-review .mr-controls {display:grid;grid-template-columns:1fr 1fr}
+  .month-review .mr-controls>div {display:grid;gap:0}
+  .month-review .mr-controls button {justify-content:center}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .month-review .mr-line {animation:mr-draw .45s cubic-bezier(.15,.55,.3,1) both}
+  @keyframes mr-draw {from{clip-path:inset(0 100% 0 0)} to{clip-path:inset(0)}}
+}

@@ -322,7 +322,9 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       });
       if (current !== version.current || key !== inputRef.current) return;
       const combined = mergeExecution(pendingTaskIds ? runResults : [], execution, planned);
-      calculated = evidenceFacts(planned.plan, combined);
+      calculated = evidenceFacts(planned.plan, combined, dataset);
+      const compared = calculated.filter(f => f.text.includes('；完整月核验='));
+      if (compared.length) setEvents(events => [...events, '本地核验发现月总量与日均排名相反，已附上两种口径的证据：' + compared.map(f => f.label).join('、')]);
       completed = combined;
       const attempted = new Set(request.plan.tasks.map(task => task.id));
       executionFailuresForReview = [...executionFailures.filter(failure => !attempted.has(failure.taskId)), ...execution.failures];

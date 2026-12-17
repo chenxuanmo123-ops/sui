@@ -1,0 +1,120 @@
+import { useMemo, useRef, useState } from 'react'
+import { ArrowUpRight, ArrowLeftRight, Download } from 'lucide-react'
+import { download } from './data'
+import type { Analysis, Dataset } from './data'
+import { amount, auditMonths, change, direction, reversed } from './monthly-audit'
+import type { Pair } from './monthly-audit'
+import { useLabels } from './labels'
+import './month-review.css'
+
+type Props = { result: Analysis; dataset: Dataset; onRows: (month: string) => void }
+
+export default function MonthReview({result,dataset,onRows}: Props) {
+  const audit = useMemo(() => auditMonths(result,dataset), [result,dataset])
+  const [picked, setPicked] = useState<string[]>([])
+  const [error,setError] = useState('')
+  const graph = useRef<SVGSVGElement>(null)
+  const labels = useLabels()
+  if (!audit) return null
+  const {months,skipped,reversed:flips} = audit
+  const exceptions = skipped.length > 0 && <details className="mr-skipped">
+    <summary>有 {skipped.length} 个分组仅保留月合计，查看原因</summary>
+    {skipped.map(item => <button key={item.label} onClick={() => onRows(item.label)}>{item.label} · {item.reason} <ArrowUpRight size={13}/></button>)}
+  </details>
+  if (months.length < 2) return <div className="month-review">日均对照需要至少两个完整月，每天一条有效记录。{exceptions}</div>
+  const chosen = picked.map(id => months.find(m=>m.label===id))
+  const pair: Pair = chosen[0] && chosen[1] ? [chosen[0],chosen[1]] : flips[0] ?? [months[0],months[1]]
+  const [a,b] = pair
+  const flipped = reversed(pair)
+  const title = labels.field(result.mapping.metric) + (result.mapping.unit ? '（'+result.mapping.unit+'）' : '')
+  const name = '口径对照-'+a.label+'-'+b.label
+  const compare = (i: number, label: string) => {
+    const next = [a.label,b.label]
+    next[i] = label
+    setPicked(next.sort())
+  }
+  const exportPair = async (svg: boolean) => {
+    setError('')
+    try {
+      if (svg && graph.current) {
+        const node = graph.current.cloneNode(true) as SVGSVGElement
+        node.setAttribute('xmlns','http://www.w3.org/2000/svg')
+        node.setAttribute('viewBox','0 -38 380 234')
+        const line = (y:number, text:string) => {
+          const label = document.createElementNS(node.namespaceURI,'text')
+          label.setAttribute('x','12')
+          label.setAttribute('y',String(y))
+          label.setAttribute('font-size','12')
+          label.textContent = text
+          node.append(label)
+        }
+        line(-14, title+' · 两个月的数值排名')
+        line(158,'日均 = 月总量 ÷ 自然日数 · '+a.days+' 天 / '+b.days+' 天')
+        line(181,'来源 '+dataset.title.slice(0,22)+' · 快照 '+result.datasetHash.slice(0,10))
+        download(new XMLSerializer().serializeToString(node),'image/svg+xml',name+'.svg')
+        return
+      }
+      const x = await import('xlsx')
+      const book = x.utils.book_new()
+      const add = (title:string, rows:(string|number|null)[][], widths:number[]) => {
+        const sheet = x.utils.aoa_to_sheet(rows)
+        sheet['!cols'] = widths.map(wch=>({wch}))
+        x.utils.book_append_sheet(book,sheet,title)
+      }
+      add('口径对照',[['月份','自然日数','月总量','日均','指标'],...pair.map(m=>[m.label,m.days,m.total,m.daily,title])],[14,14,20,22,32])
+      add('每日来源',[['快照记录号',result.mapping.x,result.mapping.metric],...pair.flatMap(m=>m.ids.map(id=>[id,dataset.rows[id-2][result.mapping.x],dataset.rows[id-2][result.mapping.metric]]))],[18,26,22])
+      add('计算说明',[['来源',dataset.title],['快照',result.datasetHash],['原始指标',result.mapping.metric],['日均','月总量除以自然日数，每天一条有效记录'],['月总量 SQL',result.sql ?? '未提供'],['查询参数',JSON.stringify(result.parameters ?? [])]],[20,88])
+      x.writeFile(book,name+'.xlsx')
+    } catch { setError('导出未完成，请重试。') }
+  }
+  const y = (key:'total'|'daily', i:number) => 83 + direction(a[key],b[key]) * (i ? -28 : 28)
+  return <section className="month-review" aria-label="月总量与日均对照">
+    <div className="mr-body">
+      <div>
+        <div className="mr-label"><ArrowLeftRight size={16}/>口径核验 · {title}</div>
+        <div aria-live="polite">
+          <h4>{flipped ? '按月总量和日均看，排名相反' : '月总量与日均对照'}</h4>
+          <p>{b.label} 比 {a.label}，总量{change(a.total,b.total)}，日均{change(a.daily,b.daily)}。</p>
+        </div>
+        <div className="mr-controls">
+          {pair.map((m,i)=><div key={i}>
+            <select aria-label={i?'第二个月':'第一个月'} value={m.label} onChange={e=>compare(i,e.target.value)}>
+              {months.map(v=><option key={v.label} disabled={v===pair[1-i]}>{v.label}</option>)}
+            </select>
+            <button type="button" onClick={()=>onRows(m.label)} aria-label={'查看'+m.label+'原始记录'}>{m.days} 天明细 <ArrowUpRight size={13}/></button>
+          </div>)}
+        </div>
+        <small>日均按月总量除以自然日数。每个日期已核对，均有一条有效记录。</small>
+      </div>
+      <svg ref={graph} viewBox="0 0 380 139" role="img" aria-label={title+' 月总量和日均的名次连线图'} fontFamily="system-ui, sans-serif" fill="#362b24">
+        <text x="12" y="21" fontSize="13">月总量</text>
+        <text x="368" y="21" textAnchor="end" fontSize="13">日均</text>
+        <text x="190" y="21" textAnchor="middle" fontSize="11" fill="#6a5a48">按名次连线</text>
+        {pair.map((m,i)=>{
+          const color = i ? '#b54614' : '#255a95'
+          const start = y('total',i), end = y('daily',i)
+          return <g key={name+m.label}>
+            <path className="mr-line" d={'M122 '+start+' L258 '+end} fill="none" stroke={color} strokeWidth="2.4" strokeDasharray={i?undefined:'6 4'} />
+            {(['total','daily'] as const).map((key,j)=>{
+              const cy=y(key,i)
+              const offset = direction(a[key],b[key])===0 ? (i?24:-24) : 0
+              return <g key={key} fill={color}>
+                <circle cx={j?258:122} cy={cy} r="4"/>
+                <text x={j?368:12} y={cy-5+offset} fontSize="11" textAnchor={j?'end':'start'}>{m.label}</text>
+                <text x={j?368:12} y={cy+14+offset} fontSize="16" fontWeight="600" textAnchor={j?'end':'start'}>{amount(m[key])}</text>
+              </g>
+            })}
+          </g>
+        })}
+      </svg>
+    </div>
+    <div className="mr-foot">
+      <span>核验了 {months.length} 个完整月，发现 {flips.length} 组相邻月份排名反转</span>
+      {(flips.length>1 || (flips.length===1 && !flipped)) && <button onClick={()=>{const i=flips.findIndex(f=>f[0]===a && f[1]===b);setPicked(flips[(i+1)%flips.length].map(m=>m.label))}}>{flips.length===1?'定位反转月份':'下一组反转'}</button>}
+      <button onClick={()=>exportPair(false)}><Download size={14}/>对照 Excel</button>
+      <button onClick={()=>exportPair(true)}>导出 SVG</button>
+    </div>
+    {exceptions}
+    {error && <p role="alert">{error}</p>}
+  </section>
+}

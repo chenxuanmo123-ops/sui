@@ -571,9 +571,9 @@ export default function App() {
   }, [dataset])
   const demoPending = useRef(false)
   async function runDemo() {
-    const demoMapping: Mapping = { x: 'dteday', metric: 'cnt', aggregate: 'sum', filter: '', value: '', from: '', to: '', unit: '', timeBucket: 'month', conditions: [] }
+    const demoMapping: Mapping = { x: 'dteday', metric: 'cnt', aggregate: 'sum', filter: '', value: '', from: '', to: '', unit: '次', timeBucket: 'month', conditions: [] }
     if (!dataset) { demoPending.current = true; await loadSampleDataset(); return }
-    try { await run(demoMapping, '示例：按月看租车量怎么变化？') }
+    try { await run(demoMapping, '示例：月租车总量更高，日均也更高吗？') }
     catch (e) { setError(e instanceof Error ? e.message : '示例计算失败') }
   }
   const tourPending = useRef(false)

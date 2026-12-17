@@ -1,3 +1,4 @@
+import { auditMonths } from './monthly-audit';
 import { analyze, profileDataset, formatNumber } from './data';
 import type { Dataset, Mapping, Analysis, AnalysisScope } from './data';
 import { exploreDataset } from './engine';
@@ -264,7 +265,7 @@ export function planForReview(plan: Plan): Plan {
   const exploreIds = new Set(plan.tasks.filter(isExploreTask).map(task => task.id));
   return { ...plan, tasks: plan.tasks.filter(task => !isExploreTask(task)), hypotheses: (plan.hypotheses ?? []).filter(hypothesis => hypothesis.testTaskIds.every(id => !exploreIds.has(id))) };
 }
-export function evidenceFacts(plan: Plan, results: Analysis[]): Fact[] {
+export function evidenceFacts(plan: Plan, results: Analysis[], dataset?: Dataset): Fact[] {
   const taskIds = new Set(plan.tasks.map(task => task.id));
   if (taskIds.size !== plan.tasks.length) throw new Error('计划存在重复任务标识，无法绑定证据。');
   const seen = new Set<string>();
@@ -276,7 +277,17 @@ export function evidenceFacts(plan: Plan, results: Analysis[]): Fact[] {
     if (!points.length) throw new Error('计算结果为空，无法生成证据。');
     const extrema = [...points].sort((a, b) => a.value - b.value);
     const selected = [...new Map([points[0], points.at(-1)!, extrema[0], extrema.at(-1)!].map(p => [p.label, p])).values()];
-    return selected.map((p, j) => ({ id: task.id + ':fact' + j, taskId: task.id, analysisId: r.id, label: p.label, text: task.title + '；口径=' + JSON.stringify(r.mapping) + '；分组=' + p.label + '；结果=' + formatNumber(p.value, 8) + (r.mapping.unit ? ' ' + r.mapping.unit : '（单位未确认）') + (p.rate ? '；分子=' + p.rate.numerator + '；分母=' + p.rate.denominator + '；排除未知或缺失结果=' + p.rate.excluded : '') + '；来源记录数=' + p.rowIds.length + (r.scope ? '；追问范围=' + JSON.stringify(r.scope.label) + '；锁定来源分析=' + r.scope.parentAnalysisId + '；锁定匹配行数=' + r.scope.rowIds.length : '') + '；数据快照=' + r.datasetHash }));
+    // Keep both sides of a detected reversal even when neither is an extremum.
+    const pair = dataset ? auditMonths(r, dataset)?.reversed[0] : undefined;
+    for (const month of pair ?? []) {
+      const match = points.find(p => p.label === month.label);
+      if (match && !selected.includes(match)) selected.push(match);
+    }
+    const dailyEvidence = (label: string) => {
+      const month = pair?.find(m => m.label === label);
+      return month ? '；完整月核验=月总量与日均排序相反；自然日数=' + month.days + '；日均=' + month.daily : '';
+    };
+    return selected.map((p, j) => ({ id: task.id + ':fact' + j, taskId: task.id, analysisId: r.id, label: p.label, text: task.title + '；口径=' + JSON.stringify(r.mapping) + '；分组=' + p.label + '；结果=' + formatNumber(p.value, 8) + (r.mapping.unit ? ' ' + r.mapping.unit : '（单位未确认）') + (p.rate ? '；分子=' + p.rate.numerator + '；分母=' + p.rate.denominator + '；排除未知或缺失结果=' + p.rate.excluded : '') + '；来源记录数=' + p.rowIds.length + (r.scope ? '；追问范围=' + JSON.stringify(r.scope.label) + '；锁定来源分析=' + r.scope.parentAnalysisId + '；锁定匹配行数=' + r.scope.rowIds.length : '') + '；数据快照=' + r.datasetHash + dailyEvidence(p.label) }));
   });
 }
 

@@ -1,3 +1,4 @@
+import MonthReview from './MonthReview'
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, CornerDownRight, MousePointer2, ShieldCheck, X } from 'lucide-react'
 import DataChart from './DataChart'
@@ -110,6 +111,7 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
     <section className="sheet-block verdict-block" id={'sheet-conclusion-' + result.id} data-step="conclusion" aria-label="步骤一 结论与口径">
       <header className="sheet-step"><b>01</b><span>结论与口径</span></header>
       <div className="sheet-body">
+        <MonthReview key={result.id} result={result} dataset={dataset} onRows={month=>{ setSelection(month); onEvidence(result.id,month) }} />
         <VerdictHero result={result} labels={labels} selected={selection} onSelect={setSelection} />
         <div className="case-summary">
           <div><b>是什么</b><p>{result.finding}</p></div>
