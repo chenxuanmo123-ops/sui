@@ -87,7 +87,7 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
       <div className="hero-copy">
         <span className="welcome-eyebrow">证据绑定 · 本地计算</span>
         <h1><span className="line">数据不该只是<wbr />被展示，</span><span className="line"><em>它应该被证明。</em></span></h1>
-        <p>导入表格、报告或截图，在本机计算，随时回查原始记录。</p>
+        <p>导入表格、报告或截图，在本机分析，逐行核对。</p>
     <div className={'import-strip' + (dragging ? ' is-dragging' : '')}
       onDragOver={event => { event.preventDefault(); setDragging(true) }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}

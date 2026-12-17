@@ -146,3 +146,15 @@
 @media(prefers-reduced-motion:reduce) {
   .app-shell .ai-agent-tabs button,.app-shell .deck-nav-item {transition:none}
 }
+
+.app-shell .assistant-window .ai-composer .connect-prompt {min-height:36px;padding:7px 10px!important;border-radius:var(--radius-control)!important}
+.app-shell .ai-composer .ai-ask-row {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.app-shell .ai-composer .ai-check {margin:0;align-items:center}
+.app-shell .assistant-window .ai-composer .ai-hint {margin:0}
+.app-shell .ai-composer textarea {resize:vertical}
+@media(min-width:861px) and (max-height:820px) {
+  .app-shell .assistant-window .ai-composer {gap:5px!important;padding:10px 12px!important}
+}
+@media(max-width:860px) {
+  .app-shell .assistant-window.is-docked:not(.expanded) {box-shadow:0 0 0 16px #f6f1e6!important}
+}

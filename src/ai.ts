@@ -35,7 +35,7 @@ export type ExecutionOptions = { signal?: AbortSignal; onProgress?: (event: Task
 export type ExploreExecution = { taskId: string; title: string; result: ExploreResult };
 export type PlanExecution = { results: Analysis[]; explores: ExploreExecution[]; failures: { taskId: string; title: string; error: string }[]; cancelled?: boolean; pendingTaskIds?: string[] };
 export type PlanResponse = { scope?: AnalysisScope; plan: Plan; datasetHash: string; model: string; providerName: string; generatedAt: string; references?: ReferenceExcerpt[]; tools?: { term: string; title: string; source: string; url: string; error?: string }[]; toolNote?: string };
-export type Fact = { id: string; text: string; taskId: string; analysisId: number; label?: string };
+export type Fact = { pairedWith?: string; id: string; text: string; taskId: string; analysisId: number; label?: string };
 /** A completed turn sent back for continuity. It carries no raw rows and is
  * explicitly not evidence for later plans; every new number is recomputed. */
 export type HistoryTurn = { question: string; goal: string; tasks: string[]; scopeLabel?: string; facts: { label: string; text: string }[] };
@@ -283,11 +283,25 @@ export function evidenceFacts(plan: Plan, results: Analysis[], dataset?: Dataset
       const match = points.find(p => p.label === month.label);
       if (match && !selected.includes(match)) selected.push(match);
     }
-    const dailyEvidence = (label: string) => {
-      const month = pair?.find(m => m.label === label);
-      return month ? '；完整月核验=月总量与日均排序相反；自然日数=' + month.days + '；日均=' + month.daily : '';
+    const checkedFacts = (label: string) => {
+      const current = pair?.find(m => m.label === label);
+      const other = pair?.find(m => m.label !== label);
+      if (!current || !other) return null;
+      const index = selected.findIndex(p => p.label === other.label);
+      return {
+        pairedWith: task.id + ':fact' + index,
+        detail: '；完整月核验=月总量与日均排序相反；自然日数=' + current.days + '；日均=' + current.daily,
+      };
     };
-    return selected.map((p, j) => ({ id: task.id + ':fact' + j, taskId: task.id, analysisId: r.id, label: p.label, text: task.title + '；口径=' + JSON.stringify(r.mapping) + '；分组=' + p.label + '；结果=' + formatNumber(p.value, 8) + (r.mapping.unit ? ' ' + r.mapping.unit : '（单位未确认）') + (p.rate ? '；分子=' + p.rate.numerator + '；分母=' + p.rate.denominator + '；排除未知或缺失结果=' + p.rate.excluded : '') + '；来源记录数=' + p.rowIds.length + (r.scope ? '；追问范围=' + JSON.stringify(r.scope.label) + '；锁定来源分析=' + r.scope.parentAnalysisId + '；锁定匹配行数=' + r.scope.rowIds.length : '') + '；数据快照=' + r.datasetHash + dailyEvidence(p.label) }));
+    return selected.map((p,j) => {
+      const check = checkedFacts(p.label);
+      const text = task.title + '；口径=' + JSON.stringify(r.mapping) + '；分组=' + p.label + '；结果=' + formatNumber(p.value, 8) + (r.mapping.unit ? ' ' + r.mapping.unit : '（单位未确认）') + (p.rate ? '；分子=' + p.rate.numerator + '；分母=' + p.rate.denominator + '；排除未知或缺失结果=' + p.rate.excluded : '') + '；来源记录数=' + p.rowIds.length + (r.scope ? '；追问范围=' + JSON.stringify(r.scope.label) + '；锁定来源分析=' + r.scope.parentAnalysisId + '；锁定匹配行数=' + r.scope.rowIds.length : '') + '；数据快照=' + r.datasetHash;
+      return {
+        id: task.id + ':fact' + j, taskId: task.id, analysisId: r.id, label: p.label,
+        ...(check ? { pairedWith: check.pairedWith } : {}),
+        text: text + (check?.detail ?? ''),
+      };
+    });
   });
 }
 

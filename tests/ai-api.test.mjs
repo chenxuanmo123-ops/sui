@@ -154,6 +154,17 @@ test('兼容接口契约与证据拒绝规则（本地测试替身，不是实�
     const reviewInput={question:'比较结果',context:'已确认口径',plan,facts:[{id:'annual:fact0',text:'程序计算的证据'}]};
     const review={answerability:'descriptive_only',findings:[{statement:'不同年度的发电量存在差异，具体数值见证据。',evidenceIds:['annual:fact0'],interpretation:'observation'}],limitations:['汇总结果不能解释因果。'],nextQuestions:[]};
     answer=clone(review); response=await post('review',reviewInput); assert.equal(response.status,200);
+    const paired={...reviewInput,facts:['june','july'].map((id,i)=>({
+      id,pairedWith:i?'june':'july',taskId:'rides',analysisId:1,label:id,text:'月总量和日均的对照'
+    }))};
+    answer=clone(review); answer.findings[0].evidenceIds=['june'];
+    response=await post('review',paired); assert.equal(response.status,400);
+    assert.match((await response.json()).error,/一个月份/);
+    answer.findings[0].evidenceIds.push('july');
+    response=await post('review',paired); assert.equal(response.status,200);
+    const unrelated=clone(paired); unrelated.facts[1].analysisId=2;
+    response=await post('review',unrelated); assert.equal(response.status,400);
+    assert.match((await response.json()).error,/不同任务/);
     answer=clone(review); answer.findings[0].evidenceIds=['missing']; response=await post('review',reviewInput); assert.equal(response.status,400);
     answer=clone(review); answer.findings[0].statement='上升了 25%'; response=await post('review',reviewInput); assert.equal(response.status,400);
     answer=clone(review); answer.findings[0].statement='政策导致增长'; response=await post('review',reviewInput); assert.equal(response.status,400);

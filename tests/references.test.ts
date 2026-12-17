@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REFERENCE_LIMITS, chunkText, referenceKey, referenceQuery, referenceTokens, retrieveReferences } from '../src/references'
+import { REFERENCE_LIMITS, chunkText, referenceKey, referenceQuery, referenceTokens, retrieveReferences, reviewReferencesFor } from '../src/references'
 import type { ReferenceDoc } from '../src/references'
 import { KNOWLEDGE_BASE } from '../src/knowledge'
 
@@ -124,5 +124,29 @@ describe('参考资料切分与检索', () => {
     const query = referenceQuery('销量下降', '业务背景', { goal: '找原因', scene: '月度复盘', tasks: [{ title: '按地区分组' }] })
     expect(query).toContain('销量下降')
     expect(query).toContain('按地区分组')
+  })
+})
+
+describe('计算后补查口径', () => {
+  it('问题不提日均时，按核验结果加入方法依据，保持原引用编号', () => {
+    const original = retrieveReferences([], '旺季是哪月')
+    expect(original.some(r=>r.title.includes('日均排名'))).toBe(false)
+    const refs = reviewReferencesFor(original,[{pairedWith:'other'}],[{skipped:0}])
+    expect(refs.slice(0, original.length)).toEqual(original)
+    expect(refs.at(-1)?.title).toBe('月总量与日均排名反转')
+    expect(refs.at(-1)?.source).toBe('method')
+    expect(reviewReferencesFor(refs,[{pairedWith:'other'}],[])).toEqual(refs)
+  })
+  it('每轮最多补两条方法，不追加用户附件', () => {
+    const initial = retrieveReferences([doc()], '分母与分子')
+    const refs = reviewReferencesFor(initial,[{pairedWith:'other'}],[{skipped:4,trend:{}}])
+    expect(refs.slice(initial.length).map(r=>r.title)).toEqual(['月总量与日均排名反转','缺失值不是零'])
+    expect(refs.filter(r=>r.source==='file')).toEqual(initial.filter(r=>r.source==='file'))
+    expect(new Set(refs.map(r=>r.id)).size).toBe(refs.length)
+  })
+  it('不凭空添加结论，遵守整体字数限制',()=>{
+    expect(reviewReferencesFor([],[],[{skipped:0}])).toEqual([])
+    const full = [...'ABCDE'].map(key=>({id:'R-'+key,source:'file' as const,title:key,text:'文'.repeat(1200)}))
+    expect(reviewReferencesFor(full,[{pairedWith:'other'}],[])).toEqual(full)
   })
 })

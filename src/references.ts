@@ -188,3 +188,28 @@ function limitChunks(chunks: ReferenceChunk[]) {
   if (chunks.length > REFERENCE_LIMITS.chunks) throw new Error('参考资料切分后超过 120 段，请上传更短的文档。')
   return chunks
 }
+
+// A second retrieval pass can add method notes only. Newly discovered risks
+// must never widen the set of excerpts authorized from the user's files.
+export function reviewReferencesFor(
+  initial: ReferenceExcerpt[],
+  facts: {pairedWith?: string}[],
+  results: {skipped: number; trend?: unknown}[],
+): ReferenceExcerpt[] {
+  const queries = []
+  if (facts.some(f=>f.pairedWith)) queries.push('月总量与日均排名反转')
+  if (results.some(r=>r.skipped>0)) queries.push('缺失值不是零')
+  if (results.some(r=>r.trend)) queries.push('时间比较要看完整序列')
+  const merged = initial.slice()
+  let chars = initial.reduce((n,r)=>n+r.text.length,0)
+  for (const query of queries) {
+    if (merged.length >= 6 || merged.length >= initial.length + 2) break
+    const note = retrieveReferences([],query).find(r=>r.title===query)
+    if (!note || merged.some(r=>r.text===note.text) || chars+note.text.length>REFERENCE_LIMITS.sentChars) continue
+    const id = ['M-A','M-B','M-C','M-D','M-E','M-F'].find(id=>!merged.some(r=>r.id===id))
+    if (!id) break
+    merged.push({...note,id})
+    chars += note.text.length
+  }
+  return merged
+}

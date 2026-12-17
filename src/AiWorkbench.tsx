@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { BookOpen, Bot, BrainCircuit, ChevronRight, ExternalLink, FileText, Globe, LoaderCircle, MessageSquareText, Settings2, Sparkles, X } from 'lucide-react';
 import { aiRequest, appendHistory, askStream, buildHistoryTurn, datasetContext, evidenceFacts, inspectPlanFilters, isHeatmapTask, isPieTask, isScatterTask, mergeRepairPlan, mergeExecution, planForReview, webLookupRequest } from './ai';
 import type { ConfirmedRoles, ExecutionOptions, HistoryTurn, KnowledgeAnswer, Task, TaskProgress, Fact, PlanExecution, PlanResponse, Review, ReviewResponse, WebLookupResponse } from './ai';
-import { REFERENCE_LIMITS, readReferenceFile, referenceKey, referenceQuery, retrieveReferences } from './references';
+import { REFERENCE_LIMITS, readReferenceFile, referenceKey, referenceQuery, retrieveReferences, reviewReferencesFor } from './references';
 import { KNOWLEDGE_BASE } from './knowledge';
 import type { ReferenceDoc, ReferenceExcerpt } from './references';
 import { aggregateNames } from './data';
@@ -323,7 +323,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       if (current !== version.current || key !== inputRef.current) return;
       const combined = mergeExecution(pendingTaskIds ? runResults : [], execution, planned);
       calculated = evidenceFacts(planned.plan, combined, dataset);
-      const compared = calculated.filter(f => f.text.includes('；完整月核验='));
+      const compared = calculated.filter(f => f.pairedWith);
       if (compared.length) setEvents(events => [...events, '本地核验发现月总量与日均排名相反，已附上两种口径的证据：' + compared.map(f => f.label).join('、')]);
       completed = combined;
       const attempted = new Set(request.plan.tasks.map(task => task.id));
@@ -363,7 +363,10 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   async function reviewResults(response: PlanResponse, computed: Fact[], current: number, key: string, c: AbortController, results = runResults, failures = executionFailures) {
     setBusy('review');
     try {
-      const sentReferences = response.references ?? references;
+      const initial = response.references ?? references;
+      const sentReferences = reviewReferencesFor(initial, computed, results);
+      const added = sentReferences.slice(initial.length);
+      if (added.length) setEvents(events => [...events, '根据本地结果补查方法：' + added.map(ref => ref.title).join('、') + '。不追加上传文件内容。']);
       const result = await aiRequest<ReviewResponse>('review', { ...providerBody, question: askedQuestion || question, context: requestContext, plan: planForReview(response.plan), facts: computed, ...(sentReferences.length ? { references: sentReferences } : {}) }, c.signal);
       if (current !== version.current || key !== inputRef.current) return;
       onBundle?.({id:runKey.current,response,results,facts:computed,review:result.review,failures});
@@ -531,13 +534,13 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
         <div className="ai-composer-wrap">
           {scope && <div className="followup-scope" role="status"><div><strong>限定范围：{scope.label}</strong><p>来自分析 #{scope.parentAnalysisId} · {scope.parentTitle} · {scope.rowIds.length.toLocaleString()} 条匹配记录</p><p>所有任务将在该范围内真实计算，可进一步筛选。分组标签和计算摘要将随问题发送；来源行明细保留在浏览器。</p></div><button className="text-button" type="button" onClick={() => setScope(undefined)} disabled={!!busy}>解除范围，改为全表分析</button></div>}
           <form onSubmit={e => void plan(e)} className="ai-intake ai-composer">
-            {profiles.length > 0 ? <div className="ai-connection"><span className="service-state">{status}</span><label>当前模型<select aria-label="分析模型" value={providerId} onChange={e => onSelect(e.target.value)} disabled={!!busy}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}</select></label>{selected?.source === 'browser' && !ready && <button type="button" className="text-button" onClick={onConfigure}>补填 API Key 后开始分析</button>}</div> : <button className="connect-prompt" type="button" onClick={onConfigure}><Settings2 size={16} /><span>连接你的 AI 模型<small>填写 API 地址、密钥和模型 ID</small></span><ChevronRight size={17} /></button>}
+            {profiles.length > 0 ? <div className="ai-connection"><span className="service-state">{status}</span><label>当前模型<select aria-label="分析模型" value={providerId} onChange={e => onSelect(e.target.value)} disabled={!!busy}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}</select></label>{selected?.source === 'browser' && !ready && <button type="button" className="text-button" onClick={onConfigure}>补填 API Key 后开始分析</button>}</div> : <button className="connect-prompt" type="button" onClick={onConfigure}><Settings2 size={16} /><span>连接你的 AI 模型</span><ChevronRight size={17} /></button>}
             <label htmlFor="analysis-goal" className="sr-only">分析目标</label>
             <textarea id="analysis-goal" disabled={!!busy} rows={2} maxLength={3000} value={goal} onChange={e => { setGoal(e.target.value); setConfirmed(false); }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder={'直接问，例如：' + (dataset ? starterQuestions(dataset)[1] : '这份数据整体怎么样？') + '；不指定字段也可以。'} />
             <label className="ai-check ai-tool-check"><input type="checkbox" checked={allowTools} onChange={e => setAllowTools(e.target.checked)} disabled={!!busy} />允许联网查术语，仅作背景参考</label>
-            <div className="ai-actions"><button className="primary" type="submit" disabled={!dataset || loading || !ready || !!busy || askBusy}>{busy === 'plan' ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy === 'plan' ? 'AI 正在理解目标…' : '与 AI 一起分析'}</button><button className="secondary ai-lookup" type="button" onClick={() => void runLookup()} disabled={!goal.trim() || lookupBusy || !!busy} title="用输入框里的问题联网查询维基百科，只作术语与口径的背景参考，不参与计算">{lookupBusy ? <LoaderCircle className="spin" size={15} /> : <Globe size={15} />}{lookupBusy ? '正在联网查询…' : '联网查术语'}</button>{busy && <button className="secondary" type="button" onClick={cancel} disabled={stopping}>{busy === 'execute' ? (stopping ? '正在停止…' : '停止计算') : '取消请求'}</button>}{!busy && <small>{!dataset ? '请先导入数据或主动选择公开数据。' : 'Enter 发送 · Shift+Enter 换行'}</small>}</div>
-            <div className="ai-ask-row"><span>概念与方法可以单独问：</span><button className="text-button" type="button" onClick={() => void askConcept()} disabled={!goal.trim() || !ready || !!busy || askBusy}><BookOpen size={14} />{askBusy ? "正在生成…" : "问概念"}</button><small>回答不接触数据，逐字显示，不作为证据</small></div>
-            <p className="ai-hint">问题与字段摘要会发送给模型，完整文件留在本机。</p>
+            <div className="ai-actions"><button className="primary" type="submit" disabled={!dataset || loading || !ready || !!busy || askBusy}>{busy === 'plan' ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy === 'plan' ? 'AI 正在理解目标…' : '与 AI 一起分析'}</button><button className="secondary ai-lookup" type="button" onClick={() => void runLookup()} disabled={!goal.trim() || lookupBusy || !!busy} title="用输入框里的问题联网查询维基百科，只作术语与口径的背景参考，不参与计算">{lookupBusy ? <LoaderCircle className="spin" size={15} /> : <Globe size={15} />}{lookupBusy ? '正在联网查询…' : '联网查术语'}</button>{busy && <button className="secondary" type="button" onClick={cancel} disabled={stopping}>{busy === 'execute' ? (stopping ? '正在停止…' : '停止计算') : '取消请求'}</button>}{!busy && <small>{!dataset ? '请先导入数据。' : 'Enter 发送'}</small>}</div>
+            <div className="ai-ask-row"><span></span><button className="text-button" type="button" onClick={() => void askConcept()} disabled={!goal.trim() || !ready || !!busy || askBusy}><BookOpen size={14} />{askBusy ? "正在生成…" : "问概念"}</button><small>仅解释概念，不使用当前数据</small></div>
+            <p className="ai-hint">模型接收问题与字段摘要，文件留在本机。</p>
             {/* Never force this open: when a plan carries clarifying questions it used
                 to expand on its own, pushing the send row and the privacy note past
                 the bottom of the composer at 720px window heights. The questions are
