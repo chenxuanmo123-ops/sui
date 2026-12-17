@@ -4,7 +4,7 @@ import { createFollowUpScope } from './follow-up'
 import { bundleKey, readWorkspace, saveWorkspace, clearWorkspace } from './workspace'
 import type { WorkspaceState, WorkspaceView } from './workspace'
 import type { AssistantSeed } from './follow-up'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { AlertCircle, ArrowDownToLine, ArrowUpRight, BarChart3, Check, ChevronRight, CircleHelp, Database, FileSpreadsheet, GitBranch, Layers3, ListChecks, LoaderCircle, MessageSquareText, Pencil, Plus, RefreshCcw, Search, Settings2, ShieldCheck, Table2, Trash2, Upload, X, Languages } from 'lucide-react'
 import { BRANCH_TITLE_LIMIT, normalizeBranchTitle, planBranchRemoval, removeBranches, renameBranch } from './branches'
@@ -17,19 +17,13 @@ import { fileHash } from './importers'
 import { AnalysisResults } from './AnalysisResults'
 import { ResultSheet } from './ResultSheet'
 import GuidedTour from './GuidedTour'
-import { StatusPill } from './ui/StatusPill'
 import type { AnalysisBundle } from './AnalysisResults'
 import { CopyChip } from './ui/CopyChip'
-import PreparationView from './PreparationView'
-import ExploreView from './ExploreView'
 import type { ExploreSession } from './ExploreView'
-import SqlConsole from './SqlConsole'
 import type { ExtraTable } from './sql-console'
 import type { CompareSession } from './CompareView'
-import CompareView from './CompareView'
 import { buildBundle, workspaceReproResult } from './reproducible'
 import './core.css'
-import AiWorkbench from './AiWorkbench'
 import AssistantWindow from './AssistantWindow'
 import InitialAnalysis from './InitialAnalysis'
 import ImportDialog from './ImportDialog'
@@ -58,6 +52,11 @@ import type { CommandAction } from './CommandPalette'
 import EmptyStage from './EmptyStage'
 import { prefetchMotion, riseIn } from './rise'
 
+const ExploreView = lazy(() => import('./ExploreView'))
+const PreparationView = lazy(() => import('./PreparationView'))
+const SqlConsole = lazy(() => import('./SqlConsole'))
+const CompareView = lazy(() => import('./CompareView'))
+const AiWorkbench = lazy(() => import('./AiWorkbench'))
 type View = WorkspaceView
 
 const NAV_GROUPS = [
@@ -118,6 +117,8 @@ export default function App() {
   const [importFile, setImportFile] = useState<File | null>(null)
   const [showPage, setShowPage] = useState(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
+  const [assistantVisited, setAssistantVisited] = useState(false)
+  useEffect(() => { if (assistantOpen) setAssistantVisited(true) }, [assistantOpen])
   const [assistantSeed, setAssistantSeed] = useState<AssistantSeed>()
   const [preparationHistory, setPreparationHistory] = useState<Dataset[]>([])
   const [fieldRoles, setFieldRoles] = useState<CheckupOverrides>({})
@@ -801,10 +802,12 @@ export default function App() {
 
         {dataset && view !== 'source' && view !== 'workspace' && <SourceSummary dataset={dataset} onOpen={() => setView('source')} />}
         {(view === 'prepare' || view === 'explore' || view === 'compare') && !dataset && <EmptyStage view={view} onImport={() => pickFile()} onPublic={() => void loadPublicDataset()} onSample={() => loadSampleDataset()} onWorkspace={() => setView('workspace')} loading={loading} />}
+        <Suspense fallback={<p role="status">正在加载分析工具…</p>}>
         {view === 'prepare' && dataset && <PreparationView key={dataset.fingerprint} dataset={dataset} canUndo={preparationHistory.length > 0} onCommit={next => { const previous = dataset; const past = preparationHistory; installDataset(next); setPreparationHistory([...past, previous]); setView('prepare'); setNotice('处理已应用，旧分析已清空，可撤销本次处理。') }} onUndo={() => { const past = preparationHistory; const previous = past.at(-1); if (previous) { installDataset(previous); setPreparationHistory(past.slice(0,-1)); setView('prepare'); setNotice('已恢复上一份数据快照，分析需重新执行。') } }} onExplore={() => setView('explore')} />}
         {view === 'compare' && dataset && <CompareView key={dataset.fingerprint} session={compareSession} onSessionChange={setCompareSession} dataset={dataset} onAsk={(question, context) => { setAssistantSeed({question,context,nonce:Date.now(),auto:true}); setAssistantOpen(true) }} />}
         {view === 'explore' && dataset && <ExploreView key={dataset.fingerprint} session={exploreSession} onSessionChange={setExploreSession} dataset={dataset} onAsk={(question, context) => { setAssistantSeed({question,context,nonce:Date.now(),auto:true}); setAssistantOpen(true) }} />}
         {view === 'query' && dataset && <SqlConsole key={dataset.fingerprint} dataset={dataset} table={consoleTable} onTable={setConsoleTable} onImport={() => pickFile()} onPublic={() => void loadPublicDataset()} />}
+        </Suspense>
         {view === 'query' && !dataset && <EmptyStage view="query" onImport={() => pickFile()} onPublic={() => void loadPublicDataset()} onSample={() => loadSampleDataset()} onWorkspace={() => setView('workspace')} loading={loading} />}
 
         {view === 'workspace' && !dataset && <WorkspaceWelcome onPick={pickFile} onFile={file => void importSelectedFile(file)} busy={loading} configured={!!models.defaultProfile} onConfigure={() => setShowModels(true)} onPublic={()=>void loadPublicDataset()} onSample={()=>loadSampleDataset()} onDemo={()=>void runDemo()} onAsk={askFromWelcome} onTour={startTour} />}
@@ -836,13 +839,6 @@ export default function App() {
               </section></details>
               {active && <div className="result-checkup-links"><button className="text-button" onClick={backToCheckup}><ListChecks size={15}/>回到数据体检</button><button className="text-button" onClick={()=>setRolesOpen(true)}>纠正字段类型</button><span>结果保留在“分析分支”，切换不会丢失。</span></div>}
               {active && dataset ? <section className="analysis-bundle manual-bundle" aria-label="本次分析结果">
-                <header className="bundle-heading"><div><StatusPill tone="ok">分析结果 · 已计算</StatusPill><h2 className="bundle-goal" title={active.question}>{active.question}</h2><p>1 项真实计算 · {dataset.title}</p></div><div className="bundle-heading-actions" /></header>
-                <div className="sheet-stats" role="list" aria-label="本次分析概览">
-                  <div role="listitem"><span>计算任务</span><strong>1<small>项</small></strong></div>
-                  <div role="listitem"><span>有效记录</span><strong>{active.usedRows.toLocaleString()}<small>条</small></strong></div>
-                  <div role="listitem"><span>分组</span><strong>{active.points.length}</strong></div>
-                  <div role="listitem"><span>数据快照</span><strong className="is-mono">{active.datasetHash.slice(0,10)}</strong></div>
-                </div>
                 <div className="result-workspace"><div className="bundle-grid single-result"><ResultSheet result={active} dataset={dataset} overrides={fieldRoles} onEvidence={openAiEvidence} onUnit={declareUnit} /></div></div>
               </section> : <div className="result-stage"><div className="result-stage-main"><section className="panel chart-panel is-empty"><div className="chart-empty"><div className="canvas-emblem"><FileSpreadsheet size={36} strokeWidth={1.3} /><span><Settings2 size={16} /></span></div><span className="empty-kicker">你的数据，你的分析方向</span><h3>{dataset ? (models.ready ? '数据已就绪，先问一个好问题。' : '数据已就绪，可以从字段开始。') : '让一份数据，回答一个真实问题。'}</h3><p>{dataset ? (models.ready ? '在 AI 助手中说明你想解决的问题与业务口径。确认计划后，计算结果将显示在这里。' : '当前站点尚未配置 AI 模型。先选分组与指标做一次真实计算，图表、来源与报告同样可用；配置模型后再让 AI 规划。') : '导入 CSV，告诉 AI 你关心什么。从理解数据到图表与证据，在同一个工作台完成。'}</p><div className="empty-actions">{dataset && !models.ready ? <><button className="primary" onClick={() => setInspectorOpen(true)}><Table2 size={17} />手动选择字段与计算</button><button className="text-button" onClick={() => models.profiles.length ? setAssistantOpen(true) : setShowModels(true)}>{models.profiles.length ? '改用 AI 规划' : '配置分析模型'}<ArrowUpRight size={15} /></button></> : <><button className="primary" onClick={() => dataset ? setAssistantOpen(true) : pickFile()}>{dataset ? <MessageSquareText size={17} /> : <Upload size={17} />}{dataset ? '开始 AI 分析' : '导入我的数据'}</button><button className="text-button" disabled={loading} onClick={() => dataset ? setShowModels(true) : void loadPublicDataset()}>{dataset ? '配置分析模型' : '使用可验证的公开数据'}<ArrowUpRight size={15} /></button></>}</div><div className="canvas-principles"><span><Database size={15} />原始记录保留</span><span><Check size={15} />确认口径后计算</span><span><ShieldCheck size={15} />结论有据可查</span></div></div></section></div></div>}
               </div></div></div></div></div>}
@@ -872,7 +868,7 @@ export default function App() {
     </main>
     </div>
     {tourOpen && active && <GuidedTour onClose={() => setTourOpen(false)} />}
-    <AssistantWindow docked open={assistantOpen} onClose={() => setAssistantOpen(false)}><AiWorkbench seed={assistantSeed} dataset={dataset} confirmedRoles={confirmedRoles} loading={loading || computing} onExecute={executeAi} onBundle={receiveBundle} onEvidence={(id, label) => { openAiEvidence(id, label); }} profiles={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} status={models.status} ready={models.ready} /></AssistantWindow>
+    <AssistantWindow docked open={assistantOpen} onClose={() => setAssistantOpen(false)}>{(assistantOpen || assistantVisited) && <Suspense fallback={<p role="status">正在加载助手…</p>}><AiWorkbench seed={assistantSeed} dataset={dataset} confirmedRoles={confirmedRoles} loading={loading || computing} onExecute={executeAi} onBundle={receiveBundle} onEvidence={(id, label) => { openAiEvidence(id, label); }} profiles={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} status={models.status} ready={models.ready} /></Suspense>}</AssistantWindow>
     {importFile && <ImportDialog key={importFile.name + importFile.lastModified} file={importFile} models={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} onClose={() => setImportFile(null)} onImport={next => { setImportFile(null); if (dataset) setPendingReplace({ kind: 'dataset', dataset: next }); else installDataset(next) }} />}
     {dataset && checkup && rolesOpen && <FieldRoles dataset={dataset} fields={checkup.all} overrides={fieldRoles} onChange={setFieldRoles} onClose={() => setRolesOpen(false)} />}
     {branchDialog && <dialog ref={branchDialogRef} className="workspace-clear-dialog branch-dialog" aria-labelledby="branch-dialog-title" onCancel={event=>{event.preventDefault();setBranchDialog(null)}}>

@@ -407,7 +407,7 @@ dialog, .import-dialog, .model-dialog, .viz-dialog, .command-panel, .export-popo
   display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 14px 18px; padding: 18px 20px; margin: 0 0 22px;
   background: var(--obs-surface) !important; border: 1px solid var(--obs-line) !important;
-  border-radius: 14px; box-shadow: 0 8px 22px rgba(80,55,20,.05) !important;
+  border-radius: var(--radius-panel); box-shadow: 0 8px 22px rgba(80,55,20,.05) !important;
 }
 .explore-controls > h3 { grid-column: 1 / -1; font-family: var(--obs-serif); font-size: 18px; color: var(--obs-text); }
 .explore-controls > fieldset,

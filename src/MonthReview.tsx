@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ArrowLeftRight, Download } from 'lucide-react'
+import { SAMPLE_DATA_SHA256 } from './sampleData'
 import { download } from './data'
 import type { Analysis, Dataset } from './data'
 import { amount, auditMonths, change, direction, reversed } from './monthly-audit'
@@ -26,7 +27,8 @@ export default function MonthReview({result,dataset,onRows}: Props) {
   const pair: Pair = chosen[0] && chosen[1] ? [chosen[0],chosen[1]] : flips[0] ?? [months[0],months[1]]
   const [a,b] = pair
   const flipped = reversed(pair)
-  const title = labels.field(result.mapping.metric) + (result.mapping.unit ? '（'+result.mapping.unit+'）' : '')
+  const metric = dataset.fingerprint === SAMPLE_DATA_SHA256 && result.mapping.metric === 'cnt' ? '租车量' : labels.field(result.mapping.metric)
+  const title = metric + (result.mapping.unit ? '（'+result.mapping.unit+'）' : '')
   const name = '口径对照-'+a.label+'-'+b.label
   const compare = (i: number, label: string) => {
     const next = [a.label,b.label]
@@ -73,7 +75,7 @@ export default function MonthReview({result,dataset,onRows}: Props) {
       <div>
         <div className="mr-label"><ArrowLeftRight size={16}/>口径核验 · {title}</div>
         <div aria-live="polite">
-          <h4>{flipped ? '按月总量和日均看，排名相反' : '月总量与日均对照'}</h4>
+          <h4>{flipped ? '月总量和日均的排名相反' : '月总量与日均对照'}</h4>
           <p>{b.label} 比 {a.label}，总量{change(a.total,b.total)}，日均{change(a.daily,b.daily)}。</p>
         </div>
         <div className="mr-controls">
@@ -84,7 +86,7 @@ export default function MonthReview({result,dataset,onRows}: Props) {
             <button type="button" onClick={()=>onRows(m.label)} aria-label={'查看'+m.label+'原始记录'}>{m.days} 天明细 <ArrowUpRight size={13}/></button>
           </div>)}
         </div>
-        <small>日均按月总量除以自然日数。每个日期已核对，均有一条有效记录。</small>
+        <small>日均 = 月总量 ÷ 自然日数。已核对每天的记录。</small>
       </div>
       <svg ref={graph} viewBox="0 0 380 139" role="img" aria-label={title+' 月总量和日均的名次连线图'} fontFamily="system-ui, sans-serif" fill="#362b24">
         <text x="12" y="21" fontSize="13">月总量</text>
@@ -101,7 +103,7 @@ export default function MonthReview({result,dataset,onRows}: Props) {
               return <g key={key} fill={color}>
                 <circle cx={j?258:122} cy={cy} r="4"/>
                 <text x={j?368:12} y={cy-5+offset} fontSize="11" textAnchor={j?'end':'start'}>{m.label}</text>
-                <text x={j?368:12} y={cy+14+offset} fontSize="16" fontWeight="600" textAnchor={j?'end':'start'}>{amount(m[key])}</text>
+                <text x={j?368:12} y={cy+14+offset} fontSize="16" fontWeight="600" textAnchor={j?'end':'start'}>{amount(m[key]).length > 11 ? m[key].toExponential(3) : amount(m[key])}</text>
               </g>
             })}
           </g>

@@ -72,3 +72,77 @@
   .refined .hero-ask {margin-top:12px}
   .refined .welcome-bar {margin:0;padding:6px 0}
 }
+
+/* Keep controls clear of the edge, including when a second pane is open. */
+.app-shell {
+  --obs-surface: #f7f1e5;
+  --obs-glass: #f6f0e4;
+  --ui-surface: #f7f1e5;
+  color-scheme:light;
+}
+.app-shell .deck-nav {scroll-padding-inline:12px;padding-inline:4px;overscroll-behavior-x:contain}
+.app-shell .deck-nav-item,.app-shell .deck-mark,
+.app-shell :is(select,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=file])),
+.app-shell .ai-agent-tabs,.app-shell .ai-agent-tabs button,
+.app-shell .ai-starters button,.app-shell .ai-msg,.app-shell .ai-connection,
+.app-shell .refined .import-strip,.app-shell .refined .hero-ask {
+  border-radius:var(--radius-control)!important;
+}
+.app-shell .status-message, .app-shell .status-message span,
+.app-shell .dataset-name span {color:#625643!important}
+.app-shell .deck-nav-item.active {color:#943d12!important;background:#eedeca!important}
+.app-shell .deck-nav-item.active::after {display:none}
+.app-shell .refined .hero-demo,.app-shell .month-review,
+.app-shell .sql-head,.app-shell .ai-intake.ai-composer,.app-shell .analysis-thread,
+.app-shell .sheet,.app-shell .explore-controls {border-radius:var(--radius-panel)!important}
+.app-shell .sql-head {padding:var(--inset-panel)!important}
+.app-shell .sheet {background:#f4eddf!important;border:1px solid #e2d7c4;padding:0 var(--inset-panel) 14px!important}
+.app-shell .sheet .result-sheet-head {padding:16px 0!important;background:transparent!important;gap:12px}
+.app-shell .sheet .result-sheet-head h3 {line-height:1.45;font-size:clamp(18px,1.8vw,26px)}
+.app-shell .sheet .sheet-body {min-width:0}
+.app-shell .sheet .sheet-jump {background:#f4eddf!important}
+.app-shell .sheet .sheet-block {scroll-margin-top:155px}
+.app-shell .sheet .month-review {background:#eee3cf;border:1px solid #dbcaaf;margin:0 0 16px}
+.app-shell .month-review .mr-controls select {padding:4px 8px;min-height:38px}
+.app-shell .workbench-toolbar {box-shadow:0 4px 12px rgba(89,69,34,.055)!important}
+.app-shell .result-checkup-links {margin-block:4px 10px;padding-block:4px}
+.app-shell .assistant-window,.app-shell .assistant-window.is-docked:not(.expanded) {
+  border-radius:var(--radius-dialog)!important;
+  overflow:hidden;
+  box-shadow:0 9px 32px #4e39171c!important;
+  background:#f5eddf!important;
+}
+.app-shell .assistant-window :is(.assistant-window-bar,.ai-workbench,.ai-agent-head,.ai-composer-wrap) {background:#f5eddf!important}
+.app-shell .ai-agent-head,.app-shell .assistant-window-bar {padding-inline:16px!important}
+.app-shell .ai-agent-title p {display:none}
+.app-shell .assistant-window .ai-composer-wrap {padding:8px 12px 12px!important;min-width:0}
+.app-shell .assistant-window .ai-composer {
+  padding:12px!important;gap:9px!important;min-width:0;
+  background:#efe4d2!important;scroll-padding-block:12px;
+}
+.app-shell .assistant-window .ai-composer>* {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.app-shell .assistant-window .ai-composer textarea {background:#f9f3e7!important;line-height:1.55;padding:10px 12px!important}
+.app-shell .assistant-window .ai-actions {display:flex;flex-wrap:wrap;gap:6px 10px}
+.app-shell .ai-agent-tabs {padding:3px!important}
+.app-shell .ai-tool-check input {accent-color:#b74e19}
+.app-shell .ai-agent-tabs button,.app-shell .deck-nav-item {transition:background .16s ease,color .16s ease}
+.app-shell .assistant-window .ai-msg {padding:14px!important;background:#efe6d6!important}
+@media(min-width:861px) and (max-height:790px) {
+  .app-shell .status-message {margin-block:4px;min-height:22px}
+  .app-shell .manual-bundle {margin-top:0!important}
+  .app-shell .sheet .result-sheet-head {padding:10px 0!important}
+}
+@media(max-width:860px) {
+  .app-shell .assistant-window.is-docked:not(.expanded) {
+    inset:8px!important;width:auto!important;height:auto!important;max-height:calc(100dvh - 16px)!important;
+  }
+  .app-shell .sheet .sheet-block {scroll-margin-top:140px}
+  .app-shell .sheet {padding-inline:12px!important}
+  .app-shell .sheet .month-review {padding:12px}
+  .app-shell .sheet .result-sheet-actions {flex-wrap:wrap;gap:10px}
+  .app-shell .deck-nav {gap:4px;padding-block:2px}
+  .app-shell .deck-nav-item {min-height:32px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .app-shell .ai-agent-tabs button,.app-shell .deck-nav-item {transition:none}
+}
