@@ -884,12 +884,6 @@ input, select, textarea, .search-input, .result-table-search input {
 
 /* 编辑部式首屏：衬线标题、暖色光源、真实折线 */
 .workspace-welcome { position: relative; }
-.workspace-welcome::before {
-  content: ""; position: absolute; left: -12%; right: -12%; top: -80px; height: 520px;
-  background: radial-gradient(55% 55% at 28% 20%, rgba(240, 160, 60, .16), transparent 62%),
-              radial-gradient(40% 40% at 78% 0%, rgba(127, 203, 221, .07), transparent 60%);
-  pointer-events: none; z-index: 0;
-}
 .workspace-welcome > * { position: relative; z-index: 1; }
 .hero-copy h1 {
   font-family: var(--obs-serif);

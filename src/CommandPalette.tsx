@@ -64,7 +64,7 @@ export default function CommandPalette({ open, onClose, actions }: {
         setActive(index => Math.max(0, index - 1))
         return
       }
-      if (event.key === 'Enter') {
+      if (event.key === 'Enter' && event.target === inputRef.current && !event.isComposing) {
         const action = filtered[active]
         if (!action) return
         event.preventDefault()
@@ -89,11 +89,11 @@ export default function CommandPalette({ open, onClose, actions }: {
           ref={inputRef}
           value={query}
           onChange={event => setQuery(event.target.value)}
-          placeholder="搜索命令：导入、字段、体检、分支、导出…"
+          placeholder="搜索命令或功能…"
           aria-label="搜索命令"
           autoComplete="off"
         />
-        <kbd>Esc</kbd>
+        <button type="button" className="escape-button" aria-label="关闭命令面板" aria-keyshortcuts="Escape" onClick={onClose}>Esc</button>
       </div>
       <div className="command-list">
         {filtered.length === 0 && <p className="command-empty">没有匹配的命令。试试“导入”“字段”或“分支”。</p>}

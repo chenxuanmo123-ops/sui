@@ -1,4 +1,18 @@
-.refined {container-type:inline-size}
+/* The light follows the page, so its falloff crosses the content margins. */
+.main:has(.workspace-welcome.refined) {
+  background-image:
+    radial-gradient(ellipse min(600px,75vw) 240px at 28% 80px, rgba(240,160,60,.13), transparent),
+    radial-gradient(rgba(110,85,50,.07) 1px, transparent 1px) !important;
+  background-size:100% 100%,22px 22px !important;
+  background-repeat:no-repeat,repeat !important;
+}
+.workspace-welcome.refined {container-type:inline-size;overflow:visible}
+.refined .welcome-bar-title {padding-inline-start:6px}
+.refined .welcome-bar-title > i {flex:none;box-shadow:0 0 0 4px rgba(209,102,36,.12)}
+.refined .welcome-eyebrow {
+  padding:0;background:transparent;border:0;color:#9e4219;
+  font-size:11px;line-height:1.75;letter-spacing:.08em;
+}
 .refined .hero-grid {gap:clamp(24px,4cqw,68px);align-items:center;margin:8px 0}
 .refined .hero-copy {min-width:0}
 .refined .hero-copy h1 {font-size:clamp(32px,4.7cqw,58px);line-height:1.16}
@@ -225,4 +239,29 @@
   .app-shell .sheet .tour-card {padding:10px}
   .app-shell .sheet .tour-card h3 {font-size:17px}
   .app-shell .sheet .tour-card .tour-actions {gap:5px;flex-wrap:wrap}
+}
+
+.help-dialog .section-heading {
+  position:sticky;top:0;z-index:1;background:var(--obs-surface);
+  margin:0 0 14px;padding:12px 20px;gap:12px;
+}
+.command-backdrop .command-panel {
+  border-radius:var(--radius-dialog)!important;
+  max-height:calc(100dvh - min(14vh,120px) - 16px);
+  display:flex;flex-direction:column;
+}
+.command-panel .command-input-row {padding-block:6px;flex-shrink:0}
+.command-input-row input {min-width:0}
+.command-panel .command-list {min-height:0}
+.help-dialog .escape-button,.command-input-row .escape-button {
+  flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:36px;min-width:46px;padding:0 10px;
+  border:1px solid var(--obs-line-strong);border-radius:var(--radius-control)!important;
+  color:var(--obs-muted);background:#efe6d6;cursor:pointer;
+  font:600 12px/1 var(--obs-mono);
+}
+.escape-button:is(:hover,:focus-visible) {color:#963909;background:#f7dfc8;border-color:#bf7448}
+.escape-button:focus-visible {outline:2px solid #a84217;outline-offset:2px}
+@media (pointer:coarse) {
+  .help-dialog .escape-button,.command-input-row .escape-button {min-height:44px}
 }
