@@ -265,3 +265,45 @@
 @media (pointer:coarse) {
   .help-dialog .escape-button,.command-input-row .escape-button {min-height:44px}
 }
+
+/* Keep the result and its source controls together when the assistant is open. */
+.app-shell .analysis-thread {background:#efe6d5;border:1px solid #e0d1b9;padding:8px 12px}
+.app-shell .analysis-thread :is(strong,small) {color:#524332}
+.app-shell .analysis-thread-items button.is-current {background:#f4d9b8;border-color:#c9804b;box-shadow:none}
+.app-shell .analysis-bundle:not(.manual-bundle) {scroll-margin-top:calc(var(--deck-h) + 60px);gap:12px}
+.run-overview,.run-utilities {display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 16px}
+.run-overview {justify-content:space-between;color:#624a34}
+.run-details {flex:1 1 232px;min-width:0;overflow-wrap:anywhere}
+.run-details summary {padding-block:8px;font-size:14px;cursor:pointer;font-weight:600;color:#85360f}
+.run-overview h2 {font:600 16px/1.55 system-ui;margin:6px 0}
+.run-details p {font-size:13px;line-height:1.6;margin:6px 0}
+.run-details summary:hover {text-decoration:underline;text-underline-offset:4px}
+.app-shell .assistant-window-actions .dock-preset,.dock-divider {display:none}
+@media(min-width:1201px) {
+  .app-shell.has-ai-dock .sheet-block {grid-template-columns:minmax(0,1fr);gap:10px;padding-block:12px}
+  .app-shell.has-ai-dock .sheet-step {padding:0}
+  .app-shell .assistant-window-actions .dock-preset {display:inline-flex}
+  .dock-divider {
+    display:grid;place-items:center;position:absolute;left:0;top:20%;height:60%;width:13px;
+    touch-action:none;user-select:none;cursor:col-resize;z-index:3;
+  }
+  .dock-divider::after {content:"";width:4px;height:52px;background:#b49a7b;border-radius:4px}
+  .dock-divider:is(:hover,:active,:focus-visible)::after {background:#b34816}
+  .dock-divider:focus-visible {outline:2px solid #a84217;outline-offset:-2px}
+}
+@media(max-width:860px) {
+  .app-shell .analysis-bundle:not(.manual-bundle) {scroll-margin-top:124px}
+  .run-overview {gap:4px}
+}
+@supports(field-sizing:content) {
+  .app-shell .assistant-window .ai-composer #analysis-goal {
+    field-sizing:content;min-height:62px;height:auto;max-height:min(136px,17dvh);overflow-y:auto;
+  }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .app-shell .assistant-window.is-docked:not([hidden]) {animation:dock-appear .22s ease-out}
+  .run-details[open] h2 {animation:reveal-overview .16s ease-out}
+  .dock-divider::after {transition:background .15s ease}
+  @keyframes dock-appear {from {opacity:0;transform:translateX(12px)}}
+  @keyframes reveal-overview {from {opacity:0;transform:translateY(-4px)}}
+}

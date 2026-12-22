@@ -80,7 +80,7 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
 
     <div className="welcome-bar">
       <span className="welcome-bar-title"><i />数鉴 · 数据分析工作台</span>
-      <span className="welcome-bar-state">本地运行 · 原文件不上传</span>
+      <span className="welcome-bar-state">表格本地计算 · 识图需授权</span>
     </div>
 
     <div className="hero-grid">

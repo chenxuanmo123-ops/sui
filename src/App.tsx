@@ -514,7 +514,12 @@ export default function App() {
     if(datasetRef.current?.fingerprint!==next.response.datasetHash)return
     const key=next.id||next.response.generatedAt
     const isNew=!bundleRegistry.current.has(key)
-    if(isNew){setView('workspace');setWorkspaceSection('analysis')}
+    if(isNew){
+      setView('workspace');setWorkspaceSection('analysis')
+      requestAnimationFrame(() => document.querySelector('.analysis-bundle:not(.manual-bundle)')?.scrollIntoView({
+        block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',
+      }))
+    }
     bundleRegistry.current.set(key,next)
     setBundleHistory([...bundleRegistry.current.values()])
     setBundle(current=>isNew || (current?.id||current?.response.generatedAt)===key ? next : current)
@@ -835,7 +840,7 @@ export default function App() {
           <section id="workspace-analysis" className="workspace-section" aria-label="分析与图表" hidden={workspaceSection!=='analysis'}>
             {dataset && !bundle && !active && <AnalysisStart dataset={dataset} profiles={profiles} checkup={checkup} error={checkupError} computing={computing} runningQuestion={runningQuestion} questionError={questionError} onPrepare={()=>setView('prepare')} onExplore={()=>setView('explore')} onManual={()=>{setInspectorOpen(true);setTimeout(()=>document.querySelector('.manual-mapping')?.scrollIntoView({block:'center',behavior:'smooth'}),80)}} onData={()=>{setWorkspaceSection('data');setDataTab('raw')}} onField={field=>{setFieldSearch(field);setWorkspaceSection('data');setDataTab('fields')}} onRoles={()=>setRolesOpen(true)} onRunQuestion={question=>void runCheckupQuestion(question)} onRunExploreQuestion={question=>void exploreCheckupQuestion(question)} onAsk={askFromCheckup} />}
 
-          {dataset && bundleHistory.length>0 && <nav className="analysis-thread" aria-label="分析路径"><div><strong>分析路径</strong><small>保留每次计算，可切换对照</small></div><div className="analysis-thread-items">{bundleHistory.map((item,index)=><button key={item.id||item.response.generatedAt} aria-current={bundle?.id===item.id?'step':undefined} className={bundle?.id===item.id?'is-current':''} onClick={()=>showBundle(item)}><span>{String(index+1).padStart(2,'0')}</span><div><strong>{item.response.scope?'追问 · '+item.response.scope.label:'起始分析'}</strong><small>{item.response.scope?'来源 #'+item.response.scope.parentAnalysisId+' · ':''}{item.results.length} 项计算</small></div></button>)}</div></nav>}
+          {dataset && (bundleHistory.length>1 || (!bundle && bundleHistory.length>0)) && <nav className="analysis-thread" aria-label="分析路径"><div><strong>分析路径</strong><small>保留每次计算，可切换对照</small></div><div className="analysis-thread-items">{bundleHistory.map((item,index)=><button key={item.id||item.response.generatedAt} aria-current={bundle?.id===item.id?'step':undefined} className={bundle?.id===item.id?'is-current':''} onClick={()=>showBundle(item)}><span>{String(index+1).padStart(2,'0')}</span><div><strong>{item.response.scope?'追问 · '+item.response.scope.label:'起始分析'}</strong><small>{item.response.scope?'来源 #'+item.response.scope.parentAnalysisId+' · ':''}{item.results.length} 项计算</small></div></button>)}</div></nav>}
           {dataset && bundle && <AnalysisResults key={bundle.id||bundle.response.generatedAt} bundle={bundle} dataset={dataset} overrides={fieldRoles} onEvidence={openAiEvidence} onFollowUp={askSelected} onParent={showParent} onBackToCheckup={backToCheckup} onRoles={()=>setRolesOpen(true)} onUnit={declareUnit}/>}
           {!bundle && !!dataset && <div className="studio-layout" hidden={!active && !inspectorOpen}><div className="canvas-column">
               <details className="dataset-orientation" hidden={!!active} open={bundle ? inspectorOpen : undefined}><summary><Database size={17}/><span>AI 数据定位与授权</span><small>理解字段 · 确认分析边界</small><ChevronRight size={16}/></summary>

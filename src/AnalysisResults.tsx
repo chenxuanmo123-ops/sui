@@ -11,7 +11,6 @@ import type { Analysis, AnalysisScope, Dataset } from './data'
 import type { CheckupOverrides } from './checkup'
 import type { Fact, PlanResponse, Review, PlanExecution } from './ai'
 import { useLabels } from './labels'
-import { StatusPill } from './ui/StatusPill'
 import { EvidenceChip } from './ui/EvidenceChip'
 export type AnalysisBundle = { id?: string; response: PlanResponse; results: Analysis[]; facts: Fact[]; review: Review | null; failures: PlanExecution['failures'] }
 export function ScopeSummary({ scope, onParent }: {scope: AnalysisScope; onParent?: (id:number)=>void}) {
@@ -58,17 +57,22 @@ export function AnalysisResults({ bundle, dataset, overrides, onEvidence, onFoll
   }},
  ]
  return <section className="analysis-bundle" aria-label="本轮完整分析">
-  <header className="bundle-heading"><div><StatusPill tone="ok">{bundle.response.scope?'分组追问 · 已计算':'分析结果 · 已计算'}</StatusPill><h2 className="bundle-goal" title={bundle.response.plan.goal}>{bundle.response.plan.goal}</h2><p>{bundle.results.length} 项真实计算 · {dataset.title}</p></div><div className="bundle-heading-actions">{onBackToCheckup&&<button className="text-button" onClick={onBackToCheckup}>回到数据体检</button>}{onRoles&&<button className="text-button" onClick={onRoles}>纠正字段类型</button>}<ExportMenu label="导出本轮结果" title="本轮分析" summary={bundle.results.length+' 项计算 · 图表与结果表'} items={bundleItems} onError={setExportError}/></div></header>
+  <header className="run-overview">
+    <details className="run-details">
+      <summary>{bundle.response.scope?'分组追问':'本轮分析'} · {bundle.results.length} 项计算 · {bundle.facts.length} 条证据</summary>
+      <h2>{bundle.response.plan.goal}</h2>
+      <p>{dataset.title} · 快照 {dataset.fingerprint.slice(0,10)}</p>
+      <p className="bundle-interaction-hint"><MousePointer2 size={15}/>点击图表或表格中的分组，可限定范围继续分析；点击记录数查看来源。</p>
+      <div className="run-utilities">
+        {onBackToCheckup&&<button className="text-button" onClick={onBackToCheckup}>回到数据体检</button>}
+        {onRoles&&<button className="text-button" onClick={onRoles}>纠正字段类型</button>}
+      </div>
+    </details>
+    <ExportMenu label="导出本轮结果" title="本轮分析" summary={bundle.results.length+' 项计算 · 图表与结果表'} items={bundleItems} onError={setExportError}/>
+  </header>
   {bundle.response.scope && <ScopeSummary scope={bundle.response.scope} onParent={onParent}/>}
-  <div className="sheet-stats" role="list" aria-label="本轮分析概览">
-    <div role="listitem"><span>计算任务</span><strong>{bundle.results.length}<small>项</small></strong></div>
-    <div role="listitem"><span>引用事实</span><strong>{bundle.facts.length}<small>条</small></strong></div>
-    <div role="listitem"><span>有效记录</span><strong>{Math.max(...bundle.results.map(r=>r.usedRows)).toLocaleString()}<small>条</small></strong></div>
-    <div role="listitem"><span>数据快照</span><strong className="is-mono">{bundle.results[0]?.datasetHash.slice(0,10) ?? '—'}</strong></div>
-  </div>
   {exportError && <div role="status" className="bundle-warning">导出未完成：{exportError}</div>}
   {bundle.failures.length>0 && <div role="status" className="bundle-warning">{bundle.failures.length} 项任务失败，以下仅展示成功计算；请在助手中查看错误并修正。</div>}
-  <p className="bundle-interaction-hint"><MousePointer2 size={15}/>点击图表或表格中的分组，可限定范围继续分析；点击记录数查看来源。</p>
   <div className={'result-workspace'+(bundle.results.length>1?' has-rail':'')}>
   {bundle.results.length>1&&<nav className="result-navigation" aria-label="本轮分析任务">{bundle.results.map((r,i)=><button key={r.id} className={focused===r.id?'active':''} aria-pressed={focused===r.id} onClick={()=>{setFocused(r.id);setStep('conclusion')}}><span className="result-nav-index">{String(i+1).padStart(2,'0')}</span><span className="result-nav-label">{r.ai?.taskTitle||r.question}</span></button>)}<div className="rail-index" aria-label="本页分节"><span className="rail-index-caption">本页</span>{SHEET_STEPS.map(item=><button key={item.key} className={step===item.key?'is-current':''} aria-pressed={step===item.key} onClick={()=>jumpTo(focused,item.key)}><span className="rail-index-no">{item.no}</span><span className="rail-index-label">{item.label}</span></button>)}</div></nav>}
   <div className={'bundle-grid'+(bundle.results.length===1?' single-result':'')}>{bundle.results.map(result=>{

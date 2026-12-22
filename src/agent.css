@@ -165,8 +165,9 @@
 }
 .assistant-window .ai-thread[data-scrolled],
 .assistant-window .ai-analysis-pane[data-scrolled] { --ai-fade-top: 16px; }
-.assistant-window .ai-thread[data-more],
-.assistant-window .ai-analysis-pane[data-more] { --ai-fade-bottom: 28px; }
+.assistant-window .ai-thread[data-more] { --ai-fade-bottom: 16px; }
+.assistant-window .ai-analysis-pane[data-more] { --ai-fade-bottom: 6px; }
+.assistant-window .ai-analysis-pane { scroll-padding-block: 20px; }
 /* The fade says "scroll", but the thin native thumb only appears on hover in
    some themes; keep it visible at rest so the pane reads as scrollable. */
 .assistant-window .ai-thread,
@@ -351,13 +352,13 @@
 .assistant-window .ai-workbench .ai-repair-changes { color: var(--obs-text); background: transparent; }
 .assistant-window .ai-workbench .ai-questions {
   padding: 11px 13px;
-  color: #f0d5a2;
+  color: #69370f;
   background: rgba(245, 183, 64, .08);
   border: 1px solid rgba(245, 183, 64, .22);
   border-radius: 9px;
 }
-.assistant-window .ai-workbench .ai-questions li { color: #f0d5a2; font-size: 12px; line-height: 1.6; }
-.assistant-window .ai-workbench .ai-questions p { color: #d9c199; font-size: 11.5px; line-height: 1.55; }
+.assistant-window .ai-workbench .ai-questions li { color: #69370f; font-size: 12px; line-height: 1.6; }
+.assistant-window .ai-workbench .ai-questions p { color: #60452f; font-size: 11.5px; line-height: 1.55; }
 /* 通用知识回答：蓝色提示块，与口径问题、计算结果区分。 */
 .assistant-window .ai-workbench .ai-knowledge {
   display: grid;
@@ -407,7 +408,7 @@
 .assistant-window .ai-workbench .ai-tasks li strong { color: var(--obs-text); font-size: 12.5px; }
 .assistant-window .ai-workbench .ai-tasks li p { color: var(--obs-muted); font-size: 11.5px; line-height: 1.6; }
 .assistant-window .ai-workbench .ai-task-mapping { display: grid; gap: 4px; margin-top: 7px; }
-.assistant-window .ai-workbench .ai-task-mapping span { color: #93a1b3; font-size: 11px; line-height: 1.5; }
+.assistant-window .ai-workbench .ai-task-mapping span { color: #33506a; font-size: 12px; line-height: 1.5; }
 .assistant-window .ai-workbench .ai-hypotheses,
 .assistant-window .ai-workbench .ai-understanding { color: var(--obs-muted); }
 .assistant-window .ai-workbench .ai-hypotheses h4 { color: var(--obs-text); }
@@ -430,7 +431,7 @@
 .assistant-window .ai-workbench .ai-evidence { color: #8ff0c2; background: rgba(61, 220, 151, .1); }
 .assistant-window .ai-workbench .ai-result-links button { max-width: 100%; justify-content: flex-start; text-align: left; }
 .assistant-window .ai-workbench .ai-limits { color: var(--obs-muted); font-size: 11.5px; line-height: 1.6; }
-.assistant-window .ai-workbench .ai-limits strong { color: #f5d08a; }
+.assistant-window .ai-workbench .ai-limits strong { color: #8e3c16; }
 
 /* ---------- analysis flow ---------- */
 .assistant-window .ai-analysis-pane {
@@ -439,7 +440,7 @@
   gap: 0;
   padding: 0;
   overflow-y: auto;
-  background: rgba(7, 10, 15, .3);
+  background: var(--obs-surface);
 }
 .assistant-window .ai-analysis-head {
   display: flex;
@@ -509,7 +510,7 @@
 
 /* ---------- window states ---------- */
 @media (min-width: 1201px) {
-  .app-shell { --agent-dock: clamp(420px, 36vw, 620px); }
+  .app-shell { --agent-dock: clamp(380px, 31vw, min(620px, 100vw - 800px)); }
   .app-shell.has-ai-dock .assistant-window.is-docked:not(.expanded) {
     right: 10px;
     width: var(--agent-dock);
