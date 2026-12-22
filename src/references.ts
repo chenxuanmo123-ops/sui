@@ -202,11 +202,12 @@ function limitChunks(chunks: ReferenceChunk[]) {
 // must never widen the set of excerpts authorized from the user's files.
 export function reviewReferencesFor(
   initial: ReferenceExcerpt[],
-  facts: {pairedWith?: string}[],
+  facts: {pairedWith?: string; comparison?: 'median' | 'total'}[],
   results: {skipped: number; trend?: unknown}[],
 ): ReferenceExcerpt[] {
   const queries = []
-  if (facts.some(f=>f.pairedWith)) queries.push('月总量与日均排名反转')
+  if (facts.some(f=>f.pairedWith && f.comparison==='median')) queries.push('日均与每日中位数排名反转')
+  if (facts.some(f=>f.pairedWith && f.comparison!=='median')) queries.push('月总量与日均排名反转')
   if (results.some(r=>r.skipped>0)) queries.push('缺失值不是零')
   if (results.some(r=>r.trend)) queries.push('时间比较要看完整序列')
   const merged = initial.slice()

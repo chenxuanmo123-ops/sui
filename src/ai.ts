@@ -1,4 +1,4 @@
-import { auditMonths } from './monthly-audit';
+import { auditMonths, wantsMedian } from './monthly-audit';
 import { analyze, profileDataset, formatNumber } from './data';
 import type { Dataset, Mapping, Analysis, AnalysisScope } from './data';
 import { exploreDataset } from './engine';
@@ -35,7 +35,7 @@ export type ExecutionOptions = { signal?: AbortSignal; onProgress?: (event: Task
 export type ExploreExecution = { taskId: string; title: string; result: ExploreResult };
 export type PlanExecution = { results: Analysis[]; explores: ExploreExecution[]; failures: { taskId: string; title: string; error: string }[]; cancelled?: boolean; pendingTaskIds?: string[] };
 export type PlanResponse = { scope?: AnalysisScope; plan: Plan; datasetHash: string; model: string; providerName: string; generatedAt: string; references?: ReferenceExcerpt[]; tools?: { term: string; title: string; source: string; url: string; error?: string }[]; toolNote?: string };
-export type Fact = { pairedWith?: string; id: string; text: string; taskId: string; analysisId: number; label?: string };
+export type Fact = { roles?: string[]; comparison?: 'median' | 'total'; pairedWith?: string; id: string; text: string; taskId: string; analysisId: number; label?: string };
 /** A completed turn sent back for continuity. It carries no raw rows and is
  * explicitly not evidence for later plans; every new number is recomputed. */
 export type HistoryTurn = { question: string; goal: string; tasks: string[]; scopeLabel?: string; facts: { label: string; text: string }[] };
@@ -278,7 +278,9 @@ export function evidenceFacts(plan: Plan, results: Analysis[], dataset?: Dataset
     const extrema = [...points].sort((a, b) => a.value - b.value);
     const selected = [...new Map([points[0], points.at(-1)!, extrema[0], extrema.at(-1)!].map(p => [p.label, p])).values()];
     // Keep both sides of a detected reversal even when neither is an extremum.
-    const pair = dataset ? auditMonths(r, dataset)?.reversed[0] : undefined;
+    const audit = dataset ? auditMonths(r, dataset) : null;
+    const median = wantsMedian(audit,[plan.goal,task.title,r.question].join(' '));
+    const pair = median ? audit?.medianReversed[0] : audit?.reversed[0];
     for (const month of pair ?? []) {
       const match = points.find(p => p.label === month.label);
       if (match && !selected.includes(match)) selected.push(match);
@@ -290,15 +292,21 @@ export function evidenceFacts(plan: Plan, results: Analysis[], dataset?: Dataset
       const index = selected.findIndex(p => p.label === other.label);
       return {
         pairedWith: task.id + ':fact' + index,
-        detail: '；完整月核验=月总量与日均排序相反；自然日数=' + current.days + '；日均=' + current.daily,
+        detail: '；完整月核验=' + (median ? '日均与每日中位数' : '月总量与日均') + '排序相反；自然日数=' + current.days + '；日均=' + current.daily + '；每日中位数=' + current.median,
       };
     };
     return selected.map((p,j) => {
       const check = checkedFacts(p.label);
+      const roles = [
+        ...(p === points[0] ? ['首项'] : []),
+        ...(p === points.at(-1) ? ['末项'] : []),
+        ...(p.value === extrema[0].value ? ['最低'] : []),
+        ...(p.value === extrema.at(-1)!.value ? ['最高'] : []),
+      ];
       const text = task.title + '；口径=' + JSON.stringify(r.mapping) + '；分组=' + p.label + '；结果=' + formatNumber(p.value, 8) + (r.mapping.unit ? ' ' + r.mapping.unit : '（单位未确认）') + (p.rate ? '；分子=' + p.rate.numerator + '；分母=' + p.rate.denominator + '；排除未知或缺失结果=' + p.rate.excluded : '') + '；来源记录数=' + p.rowIds.length + (r.scope ? '；追问范围=' + JSON.stringify(r.scope.label) + '；锁定来源分析=' + r.scope.parentAnalysisId + '；锁定匹配行数=' + r.scope.rowIds.length : '') + '；数据快照=' + r.datasetHash;
       return {
-        id: task.id + ':fact' + j, taskId: task.id, analysisId: r.id, label: p.label,
-        ...(check ? { pairedWith: check.pairedWith } : {}),
+        id: task.id + ':fact' + j, roles, taskId: task.id, analysisId: r.id, label: p.label,
+        ...(check ? { pairedWith: check.pairedWith, comparison: median ? 'median' as const : 'total' as const } : {}),
         text: text + (check?.detail ?? ''),
       };
     });

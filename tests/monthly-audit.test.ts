@@ -5,7 +5,7 @@ import {resolve} from 'node:path'
 import {installSQL,runAggregate} from '../src/analytics'
 import {parseCSV} from '../src/data'
 import type {Analysis,Dataset,Mapping} from '../src/data'
-import {auditMonths,change,direction} from '../src/monthly-audit'
+import {auditMonths,change,direction,wantsMedian} from '../src/monthly-audit'
 import {evidenceFacts} from '../src/ai'
 import type {Plan} from '../src/ai'
 import {SAMPLE_DATA_PATH,SAMPLE_DATA_SHA256,SAMPLE_SOURCE_URL,SAMPLE_TITLE} from '../src/sampleData'
@@ -34,6 +34,18 @@ describe('真实日记录的口径复核',()=>{
     expect([a.total,b.total,a.days,b.days]).toEqual([202830,203607,30,31])
     expect(change(a.daily,b.daily)).toBe('减少 2.86%')
     expect(b.total-a.total).toBe(777)
+  })
+  it('逐日计算中位数，定位日均下降但中位数上升的完整相邻月份',()=>{
+    const audit=auditMonths(result,data)!
+    const [[a,b]]=audit.medianReversed
+    expect(audit.medianReversed).toHaveLength(1)
+    const onlyMedian=auditMonths({...result,points:result.points.filter(p=>p.label.startsWith('2011'))},data)!
+    expect(wantsMedian(onlyMedian,'核验月度变化')).toBe(true)
+    expect(wantsMedian(onlyMedian,'月总量和日均对照')).toBe(false)
+    expect([a.label,b.label,a.median,b.median]).toEqual(['2011-07','2011-08',4541,4602])
+    expect(b.daily-a.daily).toBeCloseTo(-150)
+    expect(audit.months.find(m=>m.label==='2012-06')?.median).toBe(6988)
+    expect(auditMonths({...result,points:result.points.filter(p=>p.label!=='2011-08')},data)?.medianReversed).toEqual([])
   })
   it('缺天、无效值与重复日期不生成日均，不改变原表',()=>{
     const first=result.points[0]
@@ -65,10 +77,18 @@ describe('真实日记录的口径复核',()=>{
     const plan:Plan={goal:'',scene:'',grain:'',fieldRoles:[],assumptions:[],questions:[],tasks:[task],limitations:[]}
     const ai={taskId:task.id,taskTitle:task.title,goal:'',model:'',plannedAt:''}
     const facts=evidenceFacts(plan,[{...result,ai}],data)
+    expect(facts.find(f=>f.roles?.includes('最高'))?.label).toBe('2012-09')
+    expect(facts.find(f=>f.roles?.includes('末项'))?.roles).not.toContain('最高')
     const checked=facts.filter(f=>f.text.includes('完整月核验'))
     expect(checked.map(f=>f.label)).toEqual(auditMonths(result,data)!.reversed[0].map(m=>m.label))
     expect(checked.every(f=>f.analysisId===result.id && f.text.includes(data.fingerprint))).toBe(true)
     expect(new Set(facts.map(f=>f.id)).size).toBe(facts.length)
+    const medianFacts=evidenceFacts({...plan,goal:'比较日均与中位数'},[{...result,ai}],data).filter(f=>f.pairedWith)
+    expect(medianFacts.map(f=>f.label)).toEqual(['2011-07','2011-08'])
+    expect(medianFacts[0].pairedWith).toBe(medianFacts[1].id)
+    expect(medianFacts[1].pairedWith).toBe(medianFacts[0].id)
+    expect(medianFacts[1].text).toContain('每日中位数=4602')
+    expect(JSON.stringify(medianFacts)).not.toContain('2011-08-01')
     expect(JSON.stringify(checked)).not.toContain('2012-06-01')
   })
 })

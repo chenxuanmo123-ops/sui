@@ -131,6 +131,7 @@ describe('计算后补查口径', () => {
   it('问题不提日均时，按核验结果加入方法依据，保持原引用编号', () => {
     const original = retrieveReferences([], '旺季是哪月')
     expect(original.some(r=>r.title.includes('日均排名'))).toBe(false)
+    expect(reviewReferencesFor([],[{pairedWith:'other',comparison:'median'}],[]).map(r=>r.title)).toEqual(['日均与每日中位数排名反转'])
     const refs = reviewReferencesFor(original,[{pairedWith:'other'}],[{skipped:0}])
     expect(refs.slice(0, original.length)).toEqual(original)
     expect(refs.at(-1)?.title).toBe('月总量与日均排名反转')

@@ -26,7 +26,19 @@
 .month-review .mr-skipped summary {cursor:pointer;padding:7px 0}
 .month-review .mr-skipped button {margin-right:12px}
 .month-review svg[role=img] {width:100%;height:auto;max-width:480px;justify-self:center;overflow:visible}
-@container(max-width:750px) {
+.month-review .mr-switch {
+  display:inline-flex;max-width:100%;margin-bottom:12px;padding:3px;
+  background:#e4d6be;border-radius:var(--radius-panel);gap:3px;
+}
+.month-review .mr-switch button {
+  justify-content:center;padding:5px clamp(6px,2.4cqw,16px);min-height:36px;
+  font-size:clamp(12px,3.8cqw,14px);border-radius:var(--radius-control)!important;color:#55442f;
+  transition:background-color .18s ease,color .18s ease;
+}
+.month-review .mr-switch button[aria-pressed=true] {background:#aa4315!important;color:#fff4df}
+.month-review .mr-switch button:focus-visible {outline:2px solid #255a95;outline-offset:2px}
+@media (prefers-reduced-motion:reduce) {.month-review .mr-switch button {transition:none}}
+@container(max-width:650px) {
   .month-review .mr-body {grid-template-columns:minmax(0,1fr);gap:16px}
   .month-review .mr-foot>span {flex-basis:100%}
 }

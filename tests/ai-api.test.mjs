@@ -435,3 +435,36 @@ test('对话上下文最多四轮、字段有界，只作上下文转发且明�
     assert.equal(captures.length, before);
   } finally { await close(server); await close(upstream); }
 });
+
+test('复核极值时区分时间顺序与大小顺序',async()=>{
+  const answer={answerability:'descriptive_only',findings:[{statement:'末尾月份的合计值最高。',evidenceIds:['annual:fact0'],interpretation:'observation'}],limitations:['仅比较已观测月份。'],nextQuestions:[]};
+  const upstream=createServer((req,res)=>{
+    req.resume();
+    res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(answer)},finish_reason:'stop'}]}));
+  });
+  const baseURL=await listen(upstream);
+  const server=createServer(isolatedHandler([{id:'test',name:'接口测试',model:'test-contract',apiKey:'TEST_ONLY_SECRET',baseURL:baseURL+'/v1',jsonMode:true}]));
+  const url=await listen(server);
+  const post=body=>fetch(url+'/api/ai/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({providerId:'test',...body})});
+  try {
+    let response;
+    const ranked={question:"检查最高月份",plan,facts:[
+      {id:'annual:fact0',text:'时间末项',roles:['末项']},
+      {id:'annual:fact1',text:'时间序列中的最大值',roles:['最高']},
+    ]};
+
+    response=await post(ranked); assert.equal(response.status,400);
+    assert.match((await response.json()).error,/极值/);
+    answer.findings[0].evidenceIds.push('annual:fact1');
+    response=await post(ranked); assert.equal(response.status,400);
+    answer.findings[0].statement='所引分组的合计值最高。';
+    answer.findings[0].evidenceIds=['annual:fact1'];
+    response=await post(ranked); assert.equal(response.status,200);
+    answer.findings.push({statement:'末尾月份最高。',evidenceIds:['annual:fact0'],interpretation:'observation'});
+    response=await post(ranked); assert.equal(response.status,200);
+    const {review}=await response.json();
+    assert.equal(review.answerability,'partial');
+    assert.deepEqual(review.findings.map(f=>f.statement),['所引分组的合计值最高。']);
+    assert.match(review.limitations[0],/已拦截 1 条/);
+  } finally { await close(server); await close(upstream); }
+})

@@ -323,8 +323,13 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       if (current !== version.current || key !== inputRef.current) return;
       const combined = mergeExecution(pendingTaskIds ? runResults : [], execution, planned);
       calculated = evidenceFacts(planned.plan, combined, dataset);
-      const compared = calculated.filter(f => f.pairedWith);
-      if (compared.length) setEvents(events => [...events, '本地核验发现月总量与日均排名相反，已附上两种口径的证据：' + compared.map(f => f.label).join('、')]);
+      const comparisons = calculated.flatMap((f,i) => {
+        const other = calculated.findIndex(item => item.id === f.pairedWith);
+        if (other <= i) return [];
+        const metrics = f.comparison === 'median' ? '日均与每日中位数' : '月总量与日均';
+        return [f.taskId + ' · ' + f.label + ' 和 ' + calculated[other].label + ' 的' + metrics + '排名相反，已附两个月的证据。'];
+      });
+      if (comparisons.length) setEvents(events => [...events, ...comparisons]);
       completed = combined;
       const attempted = new Set(request.plan.tasks.map(task => task.id));
       executionFailuresForReview = [...executionFailures.filter(failure => !attempted.has(failure.taskId)), ...execution.failures];
