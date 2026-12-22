@@ -68,6 +68,60 @@ function starterQuestions(dataset: Dataset): string[] {
     '有没有值得注意的缺失、重复或异常值？',
   ].slice(0, 4);
 }
+function ChatDivider() {
+  const ref = useRef<HTMLDivElement>(null)
+  const drag = useRef<{y:number; height:number; moved:boolean} | null>(null)
+  const [percent,setPercent] = useState(0)
+  useEffect(() => {
+    const parent = ref.current?.parentElement
+    const thread = ref.current?.previousElementSibling
+    if (!parent || !thread) return
+    const observer = new ResizeObserver(() => {
+      if (parent.clientHeight) setPercent(Math.round(thread.clientHeight / parent.clientHeight * 100))
+    })
+    observer.observe(parent)
+    observer.observe(thread)
+    return () => observer.disconnect()
+  },[])
+  const resize = (height?:number) => {
+    const parent = ref.current?.parentElement
+    if (!parent) return
+    if (height === undefined) parent.style.removeProperty('--chat-input-height')
+    else parent.style.setProperty('--chat-input-height', Math.max(126,Math.min(parent.clientHeight * .68,height))+'px')
+  }
+  return <div ref={ref} className="chat-divider" tabIndex={0} role="separator" aria-orientation="horizontal"
+    aria-label="调整回答区高度" aria-valuenow={percent} aria-controls="assistant-thread"
+    title="上下拖动或按方向键调整，轻点切换高度，按 Enter 还原"
+    onPointerDown={e=>{
+      if(!e.isPrimary || e.button!==0) return
+      drag.current={y:e.clientY,height:e.currentTarget.nextElementSibling!.clientHeight,moved:false}
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }}
+    onPointerMove={e=>{
+      if(!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+      const delta=e.clientY-drag.current.y
+      if(Math.abs(delta)>3) drag.current.moved=true
+      if(drag.current.moved) resize(drag.current.height-delta)
+    }}
+    onPointerUp={e=>{
+      if(!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+      if(!drag.current.moved) resize(drag.current.height>140 ? 126 : undefined)
+      drag.current=null
+    }}
+    onLostPointerCapture={()=>{drag.current=null}}
+    onKeyDown={e=>{
+      const height=e.currentTarget.nextElementSibling!.clientHeight
+      if(e.key==='ArrowDown') resize(height-32)
+      else if(e.key==='ArrowUp') resize(height+32)
+      else if(e.key==='Home') resize(126)
+      else if(e.key==='End') resize(e.currentTarget.parentElement!.clientHeight)
+      else if(e.key==='Enter') resize()
+      else return
+      e.preventDefault()
+    }}
+  />
+}
+
 export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, onExecute, onEvidence, onBundle, profiles, selected, onSelect, onConfigure, status, ready }: Props) {
   const labels = useLabels();
   const fieldLabels = useMemo(() => Object.fromEntries((dataset?.headers ?? []).map(header => [header, labels.field(header)])), [dataset?.headers, labels]);
@@ -104,6 +158,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const [askError, setAskError] = useState('');
   const [askBusy, setAskBusy] = useState(false);
   const askController = useRef<AbortController | null>(null);
+  const [optionsOpen,setOptionsOpen] = useState(false);
   const [allowTools, setAllowTools] = useState(false);
   const [referenceDocs, setReferenceDocs] = useState<ReferenceDoc[]>([]);
   const [referenceError, setReferenceError] = useState('');
@@ -142,7 +197,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     lookupController.current?.abort();
     const local = new AbortController();
     lookupController.current = local;
-    setLookupBusy(true); setLookupError(''); setLookup(null); setView('chat');
+    setOptionsOpen(false); setLookupBusy(true); setLookupError(''); setLookup(null); setView('chat');
     try {
       const result = await webLookupRequest(query, local.signal);
       if (!local.signal.aborted) setLookup(result);
@@ -158,7 +213,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     askController.current?.abort();
     const local = new AbortController();
     askController.current = local;
-    setAskQuestion(query); setAskText(''); setAskError(''); setAskBusy(true); setView('chat');
+    setOptionsOpen(false); setAskQuestion(query); setAskText(''); setAskError(''); setAskBusy(true); setView('chat');
     try {
       await askStream(query, context, providerBody, local.signal, delta => { if (!local.signal.aborted) setAskText(text => text + delta); });
     } catch (error) {
@@ -282,7 +337,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       const response = await aiRequest<PlanResponse>('plan', { ...providerBody, question: asked, context: requestContext, allowTools, includeSamples: samples, includeCategories: categories, dataset: datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels), ...(references.length ? { references } : {}), ...(history.length ? { history } : {}) }, c.signal);
       if (current !== version.current || key !== inputRef.current) return;
       setPlanned({ ...response, scope }); setPlannedInput(key);
-      setView(response.plan.tasks.length ? 'analysis' : 'chat');
+      setOptionsOpen(false); setView(response.plan.tasks.length ? 'analysis' : 'chat');
       setEvents(events => [...events, ...(response.tools?.length ? ['规划前调用了 ' + response.tools.length + ' 次工具查询：' + response.tools.map(t => t.term).join('、') + (response.tools.some(t => !t.error) ? '（公开百科，仅作术语背景，不是数据证据）。' : '（查询失败，未使用外部内容）。')] : []), ...(response.toolNote ? [response.toolNote] : []), ...(response.plan.knowledge?.length ? ['模型补充了 ' + response.plan.knowledge.length + ' 条通用知识回答：不来自当前数据，不参与计算，也不能作为计算证据。'] : []), response.plan.questions.length && response.plan.tasks.length ? '模型标记了待确认口径，但已给出可安全执行的描述性任务。' : response.plan.questions.length ? '当前没有可安全执行的任务，请补充澄清信息后重新规划。' : response.plan.tasks.length ? '模型计划通过结构与字段校验，等待确认口径。' : '模型只给出了通用知识回答；当前数据没有可安全执行的计算任务。']);
     } catch (e) { if (current === version.current) setError(e instanceof Error ? e.message : '规划失败'); }
     finally { if (current === version.current) setBusy(''); }
@@ -469,10 +524,10 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     {stale && <p className="ai-warning" role="status">目标、背景、模型或数据已变化。下方是旧计划，请重新规划后再执行。</p>}
     <div className="ai-agent-body">
       <div className="ai-chat-pane" data-pane="chat" data-active={view === 'chat'}>
-        <div className="ai-thread" aria-live="polite" ref={threadRef}>
-          {!history.length && !planned && !busy && <article className="ai-msg ai-msg-assistant ai-welcome">
-            <div className="ai-msg-meta"><Bot size={14} />数鉴数据分析助手</div>
-            <p>把问题直接交给我。我会先说明这份数据能回答什么、需要你确认哪些口径，再把计划交给你确认；所有数字都在浏览器里用 SQL 真实计算，不交给模型编。</p>
+        <div id="assistant-thread" className="ai-thread" aria-live="polite" ref={threadRef}>
+          {!history.length && !planned && !busy && !askBusy && !askText && !askError && !lookupBusy && !lookup && !lookupError && <article className="ai-msg ai-msg-assistant ai-welcome">
+            <div className="ai-msg-meta"><Bot size={14} />从一个问题开始</div>
+            <p>我会先列出分析计划。你确认后，浏览器在本地计算，每个数字都能回查原始记录。</p>
             {dataset && <div className="ai-starters">{starters.map(text => <button type="button" key={text} onClick={() => askNext(text)} disabled={!!busy || !ready}>{text}<ChevronRight size={13} /></button>)}</div>}
             <p className="ai-msg-note">也可以问整份数据的情况，不必先指定字段。</p>
           </article>}
@@ -518,6 +573,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             {askBusy && <div className="ai-msg-actions"><button className="text-button" type="button" onClick={() => askController.current?.abort()}>停止生成</button></div>}
             <p className="ai-msg-note">这是概念与方法说明：不接触你的数据、不参与计算，也不能作为计算证据。</p>
           </article>}
+          {lookupBusy && <p role="status" className="ai-msg-note">正在联网查询术语…</p>}
           {(lookup || lookupError) && <article className="ai-msg ai-msg-assistant ai-web">
             <div className="ai-msg-meta"><Globe size={14} />{lookup ? '公开网页资料 · ' + lookup.source : '联网查询未完成'}</div>
             {lookupError && <p className="ai-web-error" role="alert">{lookupError}</p>}
@@ -536,22 +592,27 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
           </article>}
           {renderReview()}
         </div>
+        <ChatDivider />
         <div className="ai-composer-wrap">
           {scope && <div className="followup-scope" role="status"><div><strong>限定范围：{scope.label}</strong><p>来自分析 #{scope.parentAnalysisId} · {scope.parentTitle} · {scope.rowIds.length.toLocaleString()} 条匹配记录</p><p>所有任务将在该范围内真实计算，可进一步筛选。分组标签和计算摘要将随问题发送；来源行明细保留在浏览器。</p></div><button className="text-button" type="button" onClick={() => setScope(undefined)} disabled={!!busy}>解除范围，改为全表分析</button></div>}
           <form onSubmit={e => void plan(e)} className="ai-intake ai-composer">
-            {profiles.length > 0 ? <div className="ai-connection"><span className="service-state">{status}</span><label>当前模型<select aria-label="分析模型" value={providerId} onChange={e => onSelect(e.target.value)} disabled={!!busy}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}</select></label>{selected?.source === 'browser' && !ready && <button type="button" className="text-button" onClick={onConfigure}>补填 API Key 后开始分析</button>}</div> : <button className="connect-prompt" type="button" onClick={onConfigure}><Settings2 size={16} /><span>连接你的 AI 模型</span><ChevronRight size={17} /></button>}
+            {!profiles.length && <button className="connect-prompt" type="button" onClick={onConfigure}><Settings2 size={16} /><span>连接你的 AI 模型</span><ChevronRight size={17} /></button>}
             <label htmlFor="analysis-goal" className="sr-only">分析目标</label>
             <textarea id="analysis-goal" disabled={!!busy} rows={2} maxLength={3000} value={goal} onChange={e => { setGoal(e.target.value); setConfirmed(false); }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder={'直接问，例如：' + (dataset ? starterQuestions(dataset)[1] : '这份数据整体怎么样？') + '；不指定字段也可以。'} />
-            <label className="ai-check ai-tool-check"><input type="checkbox" checked={allowTools} onChange={e => setAllowTools(e.target.checked)} disabled={!!busy} />允许联网查术语，仅作背景参考</label>
-            <div className="ai-actions"><button className="primary" type="submit" disabled={!dataset || loading || !ready || !!busy || askBusy}>{busy === 'plan' ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy === 'plan' ? 'AI 正在理解目标…' : '与 AI 一起分析'}</button><button className="secondary ai-lookup" type="button" onClick={() => void runLookup()} disabled={!goal.trim() || lookupBusy || !!busy} title="用输入框里的问题联网查询维基百科，只作术语与口径的背景参考，不参与计算">{lookupBusy ? <LoaderCircle className="spin" size={15} /> : <Globe size={15} />}{lookupBusy ? '正在联网查询…' : '联网查术语'}</button>{busy && <button className="secondary" type="button" onClick={cancel} disabled={stopping}>{busy === 'execute' ? (stopping ? '正在停止…' : '停止计算') : '取消请求'}</button>}{!busy && <small>{!dataset ? '请先导入数据。' : 'Enter 发送'}</small>}</div>
-            <div className="ai-ask-row"><span></span><button className="text-button" type="button" onClick={() => void askConcept()} disabled={!goal.trim() || !ready || !!busy || askBusy}><BookOpen size={14} />{askBusy ? "正在生成…" : "问概念"}</button><small>仅解释概念，不使用当前数据</small></div>
-            <p className="ai-hint">模型接收问题与字段摘要，文件留在本机。</p>
-            {/* Never force this open: when a plan carries clarifying questions it used
-                to expand on its own, pushing the send row and the privacy note past
-                the bottom of the composer at 720px window heights. The questions are
-                already listed in the analysis pane; the disclosure stays the user's
-                choice. */}
-            <details className="ai-optional"><summary>发送说明、背景与参考资料（可选）</summary>
+            <div className="ai-actions">
+              <button type="button" className="text-button chat-options-toggle" aria-controls="chat-options" aria-expanded={optionsOpen} onClick={()=>setOptionsOpen(!optionsOpen)}><Settings2 size={15}/>{optionsOpen?'收起':'选项'}{allowTools?' · 联网':''}</button>
+              <button title="仅解释概念，不使用当前数据" className="text-button" type="button" onClick={() => void askConcept()} disabled={!goal.trim() || !ready || !!busy || askBusy}><BookOpen size={14} />{askBusy ? "正在生成…" : "问概念"}</button>
+              <button className="primary" type="submit" disabled={!dataset || loading || !ready || !!busy || askBusy}>{busy === 'plan' ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy === 'plan' ? 'AI 正在理解目标…' : '与 AI 一起分析'}</button>
+              {busy && <button className="secondary" type="button" onClick={cancel} disabled={stopping}>{busy === 'execute' ? (stopping ? '正在停止…' : '停止计算') : '取消请求'}</button>}
+            </div>
+            <p className="ai-hint">{!dataset?'请先导入数据。':'模型接收问题与字段摘要，文件留在本机。'}{samples || categories ? '已授权附加数据。':''}</p>
+            <div id="chat-options" hidden={!optionsOpen}>
+              {profiles.length > 0 && <div className="ai-connection"><span className="service-state">{status}</span><label>当前模型<select aria-label="分析模型" value={providerId} onChange={e => onSelect(e.target.value)} disabled={!!busy}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}</select></label>{selected?.source === 'browser' && !ready && <button type="button" className="text-button" onClick={onConfigure}>补填 API Key 后开始分析</button>}</div>}
+              <div className="chat-tools">
+                <label className="ai-check ai-tool-check"><input type="checkbox" checked={allowTools} onChange={e => setAllowTools(e.target.checked)} disabled={!!busy} />允许联网查术语，仅作背景参考</label>
+                <button className="secondary ai-lookup" type="button" onClick={() => void runLookup()} disabled={!goal.trim() || lookupBusy || !!busy} title="用输入框里的问题联网查询维基百科，只作术语与口径的背景参考，不参与计算">{lookupBusy ? <LoaderCircle className="spin" size={15} /> : <Globe size={15} />}{lookupBusy ? '正在联网查询…' : '联网查术语'}</button>
+              </div>
+              <details className="ai-optional"><summary>发送说明、背景与参考资料（可选）</summary>
               <p className="ai-send-note">问题、字段与质量摘要会发送给模型；完整文件不离开浏览器。确认计划后，计算由固定 SQL 模板在本地执行，结果来源可逐条回查。</p>
               <label htmlFor="business-context">业务背景与字段口径</label><textarea id="business-context" disabled={!!busy} rows={3} maxLength={Math.max(0, 5000 - (scope ? scopeContext(scope).length + 2 : 0))} value={context} onChange={e => { setContext(e.target.value); setConfirmed(false); }} placeholder="知道的话再补充：每行代表什么、指标单位、统计范围。不确定可以留空，AI 仅在影响计算时询问。" />
               <label className="ai-check"><input type="checkbox" checked={samples} disabled={!!busy} onChange={e => { setSamples(e.target.checked); setConfirmed(false); }} />附带每列最多三个原始值样本（请先检查隐私；仅示例，不代表整体）</label>
@@ -567,7 +628,8 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
                   {references.length > 0 && <p className="ai-reference-note">检索在浏览器本地完成。上方摘录会随“分析计划”和“结果解读”发送给当前模型；模型引用时必须使用已有编号，且不能把资料当作计算证据。</p>}
                 </div>
               </details>
-            </details>
+              </details>
+            </div>
           </form>
         </div>
       </div>

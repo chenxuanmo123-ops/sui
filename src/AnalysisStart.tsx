@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { AlertCircle, ArrowRight, ArrowUpRight, Clock3, Hash, LoaderCircle, ShieldCheck, Settings2, Sparkles, Table2 } from 'lucide-react'
+import { AlertCircle, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesColumn, Clock3, Hash, Layers3, ToggleLeft, LoaderCircle, ShieldCheck, Settings2, Sparkles, Table2 } from 'lucide-react'
 import { formatNumber } from './data'
 import type { Dataset } from './data'
 import type { Checkup, CheckupQuestion } from './checkup'
@@ -71,11 +71,17 @@ export default function AnalysisStart({ dataset, profiles, checkup, error, compu
     <header className="review-intro">
       <div className="review-intro-copy">
         <span className="task-status"><ShieldCheck size={15} />文件已读取{checkup ? ' · 本地体检完成' : ''}</span>
-        <h1>{checkup ? '这份数据，先从这些问题看起。' : '正在读这份数据…'}</h1>
-        <p>{checkup?.summary ?? '正在检查字段、缺失、时间范围与可计算的问题；原文件不会上传。'}</p>
+        <h1>{checkup ? (questionCount ? <>先从这 <em>{questionCount}</em> 个问题开始</> : '先核对字段和统计方式') : '正在读这份数据…'}</h1>
+        {checkup ? <>
+          <div className="review-snapshot">
+            <span><Table2 size={15}/>{dataset.rows.length.toLocaleString()} 行 · {dataset.headers.length} 个字段</span>
+            {timeRange && <span><CalendarDays size={15}/>{timeRange}</span>}
+          </div>
+          <p>识别出 {checkup.measures.length} 个数值指标、{groupable} 个可分组维度。计算前请核对字段含义和单位。</p>
+        </> : <p>正在检查字段、缺失和时间范围。</p>}
       </div>
       <div className="review-intro-actions">
-        <button className="secondary" onClick={onExplore}>直接创建图表<ArrowUpRight size={16} /></button>
+        <button className="secondary" onClick={onExplore}><ChartNoAxesColumn size={17}/>直接创建图表</button>
         <button className="manual-start text-button" onClick={onManual}><Table2 size={15} />手动选择字段与计算<ArrowUpRight size={14} /></button>
         <button className="text-button" onClick={() => onAsk('请先帮我判断这份数据能回答什么问题，并指出需要补充的口径与限制。')}><Sparkles size={15} />让 AI 帮我判断<ArrowRight size={14} /></button>
       </div>
@@ -87,7 +93,7 @@ export default function AnalysisStart({ dataset, profiles, checkup, error, compu
       <div className="review-main">
         {checkup ? <section className="answerable-questions" aria-label="可直接执行的问题">
           <header>
-            <div><span className="section-kicker">从这里开始</span><h2>这份数据现在能回答</h2><p>不用先懂字段配置。每个问题都会落到一条可核对的 SQL；你可以先看结果，再决定要不要追问。</p></div>
+            <div><h2>推荐分析</h2><p>点击即可计算，结果可回查原始记录。</p></div>
             <button className="text-button" onClick={() => onAsk('请根据这份数据体检结果，补充我可能没想到的分析角度，并说明哪些问题当前数据回答不了。')}><Sparkles size={15} />让 AI 再想几个<ArrowUpRight size={14} /></button>
           </header>
           <div className="question-grid">
@@ -143,10 +149,10 @@ export default function AnalysisStart({ dataset, profiles, checkup, error, compu
           </div>
           {facts}
           <div className="checkup-role-counts">
-            <span><strong>{checkup.measures.length}</strong> 数值指标</span>
-            <span><strong>{groupable}</strong> 可分组维度</span>
-            <span><strong>{checkup.binaries.length}</strong> 二值结果</span>
-            <span><strong>{checkup.timeField ? 1 : 0}</strong> 时间字段</span>
+            <span><ChartNoAxesColumn aria-hidden="true"/><strong>{checkup.measures.length}</strong>数值指标</span>
+            <span><Layers3 aria-hidden="true"/><strong>{groupable}</strong>可分组维度</span>
+            <span><ToggleLeft aria-hidden="true"/><strong>{checkup.binaries.length}</strong>二值结果</span>
+            <span><CalendarDays aria-hidden="true"/><strong>{checkup.timeField ? 1 : 0}</strong>时间字段</span>
           </div>
         </section> : facts}
 
