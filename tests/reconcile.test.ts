@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {parseCSV, type Dataset} from '../src/data'
 import {SAMPLE_DATA_PATH,SAMPLE_DATA_SHA256,SAMPLE_SOURCE_URL,SAMPLE_TITLE} from '../src/sampleData'
-import {inspectMetric,reconcile} from '../src/reconcile'
+import {inspectMetric,reconcile,summaryOf} from '../src/reconcile'
 import {retrieveReferences} from '../src/references'
 
 const data: Dataset = {
@@ -40,4 +40,15 @@ it('中英同义表达能召回上传片段，领域门槛保持有效',()=>{
     const refs=retrieveReferences([{id:'file',name:'notes',source:'file',chunks:[{text}],chars:text.length}],query)
     expect(refs.some(r=>r.text===text)).toBe(true)
   }
+})
+
+it('截图仅覆盖前八天时不把其他日期算作数值错误',()=>{
+  const eight={...data,rows:data.rows.slice(0,8)}
+  const same=reconcile(data,eight,'dteday','dteday','cnt','cnt')
+  expect(summaryOf(same)).toMatchObject({same:8,onlyLeft:723,different:0,uncertain:0})
+  expect(same[0].delta).toBe(0)
+  expect(same[8].delta).toBeNull()
+  const changed=reconcile(eight,data,'dteday','dteday','cnt','casual')
+  expect(summaryOf(changed)).toMatchObject({same:0,onlyRight:723,different:8,uncertain:0})
+  expect(changed[0].delta).toBe(-654)
 })

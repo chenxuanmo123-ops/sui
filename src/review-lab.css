@@ -16,8 +16,17 @@
 .lab-scroll { max-height:240px; overflow:auto }
 .lab-scroll table { min-width:580px; width:100% }
 .lab-scroll :is(td,th) { padding:6px 10px; text-align:left }
-.field-picks { max-height:90px; overflow:auto }
-.field-picks button { max-width:100%; overflow-wrap:anywhere; white-space:normal }
+.assistant-window .field-picks {
+  flex:0 0 auto; padding:4px 14px; max-height:min(18vh,90px); overflow:auto;
+  align-content:start; overscroll-behavior:contain
+}
+.app-shell .assistant-window .field-picks button {
+  max-width:100%; overflow-wrap:anywhere; white-space:normal; min-height:32px;
+  padding:6px 12px; font-size:12px; border-radius:var(--radius-control)!important
+}
+.app-shell .assistant-window .field-picks button[aria-pressed=true] {
+  background:#f7d8b7!important; color:#7e300b!important; border-color:#ba5523!important
+}
 @media(max-width:850px){
   .app-shell button.quick-proof { display:inline-flex; align-items:center; gap:8px; margin:4px 0 12px; min-height:42px; border-radius:var(--radius-control) }
   .app-shell .explore-output .section-heading { flex-wrap:wrap; gap:10px }
@@ -43,3 +52,11 @@ dialog.import-dialog :is(.import-table-title,.document-page h3,.import-table-scr
 dialog.import-dialog .import-table-scroll input { background:#faf3e6!important;color:#322518!important;border-color:#dbc8ac!important }
 dialog.import-dialog .import-table-scroll tr.chosen-header td { background:#f7d9b4!important }
 @media (max-width:760px){.review-lab .lab-fields {grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.lab-content .lab-tools { margin:12px 0; gap:12px; align-items:center }
+.lab-tools label:not(.primary) { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0 }
+.lab-tools :is(select,input[type=search]) { min-width:0; max-width:100%; min-height:36px; border-radius:var(--radius-control); padding:6px 10px; background:#faf0df; color:#392918 }
+.lab-scroll thead th { position:sticky; top:0; background:#eadac2!important; color:#493724!important }
+.lab-scroll tbody tr[data-different=true] td:nth-last-child(-n+2){color:#9e3b10!important;font-weight:700}
+.lab-scroll tbody td { max-width:230px; white-space:normal; overflow-wrap:anywhere }
+.lab-tools small { color:#63503f }

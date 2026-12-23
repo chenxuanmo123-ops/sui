@@ -20,8 +20,19 @@ export function reconcile(left:Dataset,right:Dataset,x:string,y:string,a:string,
     const status=!key.trim()?'键为空':l.length>1||r.length>1?'重复键':!l.length?'仅核对表':!r.length?'仅原表':
       !Number.isFinite(lv)||!Number.isFinite(rv)?'原文待核对':
       lv===rv?'一致':'数值不同'
-    return {key,l,r,status}
+    const delta=status==='一致'||status==='数值不同'?rv-lv:null
+    return {key,l,r,status,delta}
   })
+}
+
+export function summaryOf(pairs:ReturnType<typeof reconcile>){
+  const count = new Map<string,number>()
+  for(const item of pairs) count.set(item.status,(count.get(item.status)??0)+1)
+  const same=count.get('一致')??0
+  const onlyLeft=count.get('仅原表')??0
+  const onlyRight=count.get('仅核对表')??0
+  const different=count.get('数值不同')??0
+  return {count,same,onlyLeft,onlyRight,different,uncertain:pairs.length-same-onlyLeft-onlyRight-different}
 }
 
 type Group = {sum:number; n:number}

@@ -74,7 +74,7 @@ function ChatDivider() {
   const [percent,setPercent] = useState(0)
   useEffect(() => {
     const parent = ref.current?.parentElement
-    const thread = ref.current?.previousElementSibling
+    const thread = parent?.querySelector('#assistant-thread')
     if (!parent || !thread) return
     const observer = new ResizeObserver(() => {
       if (parent.clientHeight) setPercent(Math.round(thread.clientHeight / parent.clientHeight * 100))
@@ -171,6 +171,18 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const [busy, setBusy] = useState<'plan' | 'execute' | 'review' | 'repair' | ''>('');
   const [error, setError] = useState('');
   const [confirmed, setConfirmed] = useState(false);
+  const [dismissed,setDismissed] = useState('')
+  const [cursor,setCursor] = useState(0)
+  const term = !busy && goal!==dismissed && /@[^@\s]*$/.test(goal) ? goal.slice(goal.lastIndexOf('@')+1).toLowerCase() : null
+  const suggestions = term===null ? [] : dataset?.headers.filter(k=>
+    (k.toLowerCase().includes(term) || labels.field(k).toLowerCase().includes(term)) &&
+    goal.lastIndexOf('@')+k.length+1<=3000).slice(0,6)??[]
+  const pick = (key:string) => {
+    setGoal(goal.slice(0,goal.lastIndexOf('@'))+key+' ')
+    setConfirmed(false)
+    setCursor(0)
+    document.getElementById('analysis-goal')?.focus()
+  }
   const [plannedInput, setPlannedInput] = useState('');
   const [events, setEvents] = useState<string[]>([]);
   // The conversation and the analysis evidence are two separate flows. The
@@ -593,17 +605,31 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
           </article>}
           {renderReview()}
         </div>
+        {!!suggestions.length && <div className="field-picks" aria-label="插入字段" role="group">
+          {suggestions.map((k,i)=><button type="button" className="secondary" key={k} id={'field-pick-'+i}
+            aria-pressed={i===cursor} onClick={()=>pick(k)}>{labels.field(k)===k?k:labels.field(k)+' · '+k}</button>)}
+        </div>}
         <ChatDivider />
         <div className="ai-composer-wrap">
           {scope && <div className="followup-scope" role="status"><div><strong>限定范围：{scope.label}</strong><p>来自分析 #{scope.parentAnalysisId} · {scope.parentTitle} · {scope.rowIds.length.toLocaleString()} 条匹配记录</p><p>所有任务将在该范围内真实计算，可进一步筛选。分组标签和计算摘要将随问题发送；来源行明细保留在浏览器。</p></div><button className="text-button" type="button" onClick={() => setScope(undefined)} disabled={!!busy}>解除范围，改为全表分析</button></div>}
           <form onSubmit={e => void plan(e)} className="ai-intake ai-composer">
             {!profiles.length && <button className="connect-prompt" type="button" onClick={onConfigure}><Settings2 size={16} /><span>连接你的 AI 模型</span><ChevronRight size={17} /></button>}
             <label htmlFor="analysis-goal" className="sr-only">分析目标</label>
-            {dataset && /@[^@\s]*$/.test(goal) && <div className="field-picks" aria-label="插入字段">
-              {dataset.headers.filter(k=>k.toLowerCase().includes(goal.slice(goal.lastIndexOf('@')+1).toLowerCase())).slice(0,6).map(k=>
-                <button key={k} type="button" className="secondary" onClick={()=>{setGoal(goal.slice(0,goal.lastIndexOf('@'))+k+' ');setConfirmed(false);document.getElementById('analysis-goal')?.focus()}}>{k}</button>)}
-            </div>}
-            <textarea id="analysis-goal" disabled={!!busy} rows={2} maxLength={3000} value={goal} onChange={e => { setGoal(e.target.value); setConfirmed(false); }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder={'直接问，例如：' + (dataset ? starterQuestions(dataset)[1] : '这份数据整体怎么样？') + '；输入 @ 选择字段。'} />
+            <textarea id="analysis-goal" disabled={!!busy} rows={2} maxLength={3000} value={goal} onChange={e => { setGoal(e.target.value); setConfirmed(false); setCursor(0); setDismissed('') }} onKeyDown={e => {
+              if(e.nativeEvent.isComposing)return
+              if(suggestions.length && !e.shiftKey){
+                if(e.key==='Escape'){ e.stopPropagation(); e.preventDefault(); setDismissed(goal); return }
+                if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+                  e.preventDefault()
+                  const next=(cursor+(e.key==='ArrowUp'?-1:1)+suggestions.length)%suggestions.length
+                  setCursor(next)
+                  document.getElementById('field-pick-'+next)?.scrollIntoView({block:'nearest',inline:'nearest'})
+                  return
+                }
+                if(e.key==='Enter'){ e.preventDefault(); pick(suggestions[cursor]??suggestions[0]); return }
+              }
+              if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit() }
+            }} placeholder={'直接问，例如：' + (dataset ? starterQuestions(dataset)[1] : '这份数据整体怎么样？') + '；输入 @ 选择字段。'} />
             <div className="ai-actions">
               <button type="button" className="text-button chat-options-toggle" aria-controls="chat-options" aria-expanded={optionsOpen} onClick={()=>setOptionsOpen(!optionsOpen)}><Settings2 size={15}/>{optionsOpen?'收起':'选项'}{inspectFields?' · 核对':''}{allowTools?' · 联网':''}</button>
               <button title="仅解释概念，不使用当前数据" className="text-button" type="button" onClick={() => void askConcept()} disabled={!goal.trim() || !ready || !!busy || askBusy}><BookOpen size={14} />{askBusy ? "正在生成…" : "问概念"}</button>
