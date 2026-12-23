@@ -8,9 +8,9 @@ import type { Pair } from './monthly-audit'
 import { useLabels } from './labels'
 import './month-review.css'
 
-type Props = { result: Analysis; dataset: Dataset; onRows: (month: string) => void }
+type Props = { result: Analysis; dataset: Dataset; onFocusMonth: (month:string)=>void; onRows: (month: string) => void }
 
-export default function MonthReview({result,dataset,onRows}: Props) {
+export default function MonthReview({result,dataset,onRows,onFocusMonth}: Props) {
   const audit = useMemo(() => auditMonths(result,dataset), [result,dataset])
   const [mode,setMode] = useState<'median'|'total' | null>(null)
   const [picked, setPicked] = useState<string[]>([])
@@ -27,6 +27,9 @@ export default function MonthReview({result,dataset,onRows}: Props) {
   const explanation = median ? '将每天的数值排序，取中间值。偶数天取中间两项的平均。' : '日均 = 月总量 ÷ 自然日数。已核对每天的记录。'
   const switchMode = (mode:'median'|'total') => {
     setMode(mode)
+    setPicked([])
+    const first = (mode==='median' ? audit.medianReversed : audit.reversed)[0]
+    onFocusMonth((first?.[1] ?? months[1])?.label ?? '')
     setError('')
   }
   const exceptions = skipped.length > 0 && <details className="mr-skipped">
@@ -44,7 +47,7 @@ export default function MonthReview({result,dataset,onRows}: Props) {
   const compare = (i: number, label: string) => {
     const next = [a.label,b.label]
     next[i] = label
-    setPicked(next.sort())
+    setPicked(next.sort()); onFocusMonth(label)
   }
   const exportPair = async (svg: boolean) => {
     setError('')
@@ -127,7 +130,7 @@ export default function MonthReview({result,dataset,onRows}: Props) {
     </div>
     <div className="mr-foot">
       <span>已核验 {months.length} 个完整月，{flips.length} 组相邻月份排名反转{!picked.length && flips.length>0 ? ' · 已定位首组' : ''}</span>
-      {(flips.length>1 || (flips.length===1 && (flips[0][0]!==a || flips[0][1]!==b))) && <button onClick={()=>{const i=flips.findIndex(f=>f[0]===a && f[1]===b);setPicked(flips[(i+1)%flips.length].map(m=>m.label))}}>{flips.length===1?'定位反转月份':'下一组反转'}</button>}
+      {(flips.length>1 || (flips.length===1 && (flips[0][0]!==a || flips[0][1]!==b))) && <button onClick={()=>{const i=flips.findIndex(f=>f[0]===a && f[1]===b);const next=flips[(i+1)%flips.length];setPicked(next.map(m=>m.label));onFocusMonth(next[1].label)}}>{flips.length===1?'定位反转月份':'下一组反转'}</button>}
       <button onClick={()=>exportPair(false)}><Download size={14}/>对照 Excel</button>
       <button onClick={()=>exportPair(true)}>导出 SVG</button>
     </div>

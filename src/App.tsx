@@ -26,7 +26,8 @@ import { buildBundle, workspaceReproResult } from './reproducible'
 import './core.css'
 import AssistantWindow from './AssistantWindow'
 import InitialAnalysis from './InitialAnalysis'
-import ImportDialog from './ImportDialog'
+const ReviewLab = lazy(() => import('./ReviewLab'))
+const ImportDialog = lazy(() => import('./ImportDialog'))
 import WorkspaceWelcome from './WorkspaceWelcome'
 import ModelManager from './ModelManager'
 import { useModelProfiles } from './models'
@@ -34,7 +35,7 @@ import { executePlan, isExploreTask } from './ai'
 import type { ExecutionOptions, PlanExecution } from './ai'
 import type { PlanResponse } from './ai'
 import { aggregateNames, analyze, decodeTextBytes, defaultMapping, detectDelimiter, download, escapeHTML, fingerprint, formatNumber, initialQuestion, normalizeUnit, parseCSV, parsePublicQuestion, profileDataset, PUBLIC_DATA_BYTES, PUBLIC_DATA_COMMIT, PUBLIC_DATA_MIRRORS, PUBLIC_SOURCE_URL, withDeclaredUnit } from './data'
-import { countryLabels, identityLabels, LabelContext, publicLabels, withUnit } from './labels'
+import { bikeLabels, countryLabels, identityLabels, LabelContext, publicLabels, withUnit } from './labels'
 import type { Labels } from './labels'
 import { isOwidHeaders } from './owid-labels'
 import { downloadPublicDataset } from './publicData'
@@ -118,6 +119,7 @@ export default function App() {
   // Session-only JOIN table for the SQL console; deliberately not persisted.
   const [consoleTable,setConsoleTable]=useState<ExtraTable|null>(null)
   const [showModels, setShowModels] = useState(false)
+  const [labOpen,setLabOpen] = useState(false)
   const [importFile, setImportFile] = useState<File | null>(null)
   const [showPage, setShowPage] = useState(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
@@ -195,6 +197,7 @@ export default function App() {
   // ("按年份看人均一次能源消费量怎么变化") and must follow the same toggle.
   const owidLike = useMemo(() => Boolean(dataset && (dataset.isPublic || isOwidHeaders(dataset.headers))), [dataset])
   const labels = useMemo<Labels>(() => {
+    if (dataset?.originalFileHash === SAMPLE_DATA_SHA256 || dataset?.fingerprint === SAMPLE_DATA_SHA256) return bikeLabels
     if (!dataset || !owidLike || !zhNames) return identityLabels
     return publicLabels(countryLabels(dataset.rows))
   }, [dataset, owidLike, zhNames])
@@ -824,7 +827,7 @@ export default function App() {
         <Suspense fallback={<p role="status">正在加载分析工具…</p>}>
         {view === 'prepare' && dataset && <PreparationView key={dataset.fingerprint} dataset={dataset} canUndo={preparationHistory.length > 0} onCommit={next => { const previous = dataset; const past = preparationHistory; installDataset(next); setPreparationHistory([...past, previous]); setView('prepare'); setNotice('处理已应用，旧分析已清空，可撤销本次处理。') }} onUndo={() => { const past = preparationHistory; const previous = past.at(-1); if (previous) { installDataset(previous); setPreparationHistory(past.slice(0,-1)); setView('prepare'); setNotice('已恢复上一份数据快照，分析需重新执行。') } }} onExplore={() => setView('explore')} />}
         {view === 'compare' && dataset && <CompareView key={dataset.fingerprint} session={compareSession} onSessionChange={setCompareSession} dataset={dataset} onAsk={(question, context) => { setAssistantSeed({question,context,nonce:Date.now(),auto:true}); setAssistantOpen(true) }} />}
-        {view === 'explore' && dataset && <ExploreView key={dataset.fingerprint} session={exploreSession} onSessionChange={setExploreSession} dataset={dataset} onAsk={(question, context) => { setAssistantSeed({question,context,nonce:Date.now(),auto:true}); setAssistantOpen(true) }} />}
+        {view === 'explore' && dataset && <ExploreView checkup={checkup} key={dataset.fingerprint} session={exploreSession} onSessionChange={setExploreSession} dataset={dataset} onAsk={(question, context) => { setAssistantSeed({question,context,nonce:Date.now(),auto:true}); setAssistantOpen(true) }} />}
         {view === 'query' && dataset && <SqlConsole key={dataset.fingerprint} dataset={dataset} table={consoleTable} onTable={setConsoleTable} onImport={() => pickFile()} onPublic={() => void loadPublicDataset()} />}
         </Suspense>
         {view === 'query' && !dataset && <EmptyStage view="query" onImport={() => pickFile()} onPublic={() => void loadPublicDataset()} onSample={() => loadSampleDataset()} onWorkspace={() => setView('workspace')} loading={loading} />}
@@ -838,6 +841,10 @@ export default function App() {
             <button className="text-button" onClick={()=>setView('explore')}><Layers3 size={16}/>自由探索<ArrowUpRight size={14}/></button>
           </div>
           <section id="workspace-analysis" className="workspace-section" aria-label="分析与图表" hidden={workspaceSection!=='analysis'}>
+            {dataset && checkup && <details className="review-lab" onToggle={event=>setLabOpen(event.currentTarget.open)}>
+              <summary>复核数据 <span>极值、分层与双表核对</span></summary>
+              {labOpen && <Suspense fallback={<p>正在检查数据…</p>}><ReviewLab key={dataset.fingerprint} data={dataset} checkup={checkup} models={models} configure={()=>setShowModels(true)} ask={askFromCheckup}/></Suspense>}
+            </details>}
             {dataset && !bundle && !active && <AnalysisStart dataset={dataset} profiles={profiles} checkup={checkup} error={checkupError} computing={computing} runningQuestion={runningQuestion} questionError={questionError} onPrepare={()=>setView('prepare')} onExplore={()=>setView('explore')} onManual={()=>{setInspectorOpen(true);setTimeout(()=>document.querySelector('.manual-mapping')?.scrollIntoView({block:'center',behavior:'smooth'}),80)}} onData={()=>{setWorkspaceSection('data');setDataTab('raw')}} onField={field=>{setFieldSearch(field);setWorkspaceSection('data');setDataTab('fields')}} onRoles={()=>setRolesOpen(true)} onRunQuestion={question=>void runCheckupQuestion(question)} onRunExploreQuestion={question=>void exploreCheckupQuestion(question)} onAsk={askFromCheckup} />}
 
           {dataset && (bundleHistory.length>1 || (!bundle && bundleHistory.length>0)) && <nav className="analysis-thread" aria-label="分析路径"><div><strong>分析路径</strong><small>保留每次计算，可切换对照</small></div><div className="analysis-thread-items">{bundleHistory.map((item,index)=><button key={item.id||item.response.generatedAt} aria-current={bundle?.id===item.id?'step':undefined} className={bundle?.id===item.id?'is-current':''} onClick={()=>showBundle(item)}><span>{String(index+1).padStart(2,'0')}</span><div><strong>{item.response.scope?'追问 · '+item.response.scope.label:'起始分析'}</strong><small>{item.response.scope?'来源 #'+item.response.scope.parentAnalysisId+' · ':''}{item.results.length} 项计算</small></div></button>)}</div></nav>}
@@ -888,7 +895,7 @@ export default function App() {
     </div>
     {tourOpen && active && <GuidedTour onClose={() => setTourOpen(false)} />}
     <AssistantWindow docked open={assistantOpen} onClose={() => setAssistantOpen(false)}>{(assistantOpen || assistantVisited) && <Suspense fallback={<p role="status">正在加载助手…</p>}><AiWorkbench seed={assistantSeed} dataset={dataset} confirmedRoles={confirmedRoles} loading={loading || computing} onExecute={executeAi} onBundle={receiveBundle} onEvidence={(id, label) => { openAiEvidence(id, label); }} profiles={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} status={models.status} ready={models.ready} /></Suspense>}</AssistantWindow>
-    {importFile && <ImportDialog key={importFile.name + importFile.lastModified} file={importFile} models={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} onClose={() => setImportFile(null)} onImport={next => { setImportFile(null); if (dataset) setPendingReplace({ kind: 'dataset', dataset: next }); else installDataset(next) }} />}
+    {importFile && <Suspense fallback={<p role="status">正在打开文件…</p>}><ImportDialog key={importFile.name + importFile.lastModified} file={importFile} models={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} onClose={() => setImportFile(null)} onImport={next => { setImportFile(null); if (dataset) setPendingReplace({ kind: 'dataset', dataset: next }); else installDataset(next) }} /></Suspense>}
     {dataset && checkup && rolesOpen && <FieldRoles dataset={dataset} fields={checkup.all} overrides={fieldRoles} onChange={setFieldRoles} onClose={() => setRolesOpen(false)} />}
     {branchDialog && <dialog ref={branchDialogRef} className="workspace-clear-dialog branch-dialog" aria-labelledby="branch-dialog-title" onCancel={event=>{event.preventDefault();setBranchDialog(null)}}>
       {branchDialog.kind === 'rename'

@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { createProfileStore } from '../server/profile-store.mjs';
-import { createAiService } from '../server/ai.mjs';
+import { inspectField, createAiService } from '../server/ai.mjs';
 
 const listen = server => new Promise(done => server.listen(0, '127.0.0.1', () => done('http://127.0.0.1:' + server.address().port)));
 const close = server => new Promise(done => { server.close(done); server.closeAllConnections(); });
@@ -89,4 +89,12 @@ test('工具调用：模型不支持 tools 时回落到普通规划，计划仍�
     assert.ok(!result.payload.tools);
     assert.match(result.payload.toolNote, /不支持工具调用|工具请求失败/);
   } finally { await close(upstream); }
+});
+
+test('字段工具只返回摘要，拒绝未知列并优先尊重用户纠正的标识符',()=>{
+  const col={...dataset.columns[0],confirmedRole:'identifier',examples:['private'],categoryValues:['private']};
+  assert.match(inspectField([col],'year').caution,/标识符/);
+  assert.ok(!JSON.stringify(inspectField([col],'year')).includes('private'));
+  assert.ok(inspectField([col],'missing').error);
+  assert.match(inspectField(dataset.columns,'country').caution,/计数/);
 });

@@ -118,7 +118,7 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
     <section className="sheet-block verdict-block" id={'sheet-conclusion-' + result.id} data-step="conclusion" aria-label="步骤一 结论与口径">
       <header className="sheet-step"><b>01</b><span>结论与口径</span></header>
       <div className="sheet-body">
-        <MonthReview key={result.id} result={result} dataset={dataset} onRows={month=>{ setSelection(month); onEvidence(result.id,month) }} />
+        <MonthReview onFocusMonth={setSelection} key={result.id} result={result} dataset={dataset} onRows={month=>{ setSelection(month); onEvidence(result.id,month) }} />
         <div data-tour="months" />
         <VerdictHero result={result} labels={labels} selected={selection} onSelect={setSelection} />
         <div data-tour="peak" />

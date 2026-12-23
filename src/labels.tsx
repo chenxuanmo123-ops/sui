@@ -54,3 +54,14 @@ export function publicLabels(countries: Map<string, string>): Labels {
     },
   }
 }
+
+const bikeFields = new Map(Object.entries({
+  instant:'记录编号', dteday:'日期', season:'季节', yr:'年份编码', mnth:'月份',
+  holiday:'是否节假日', weekday:'星期编码', workingday:'是否工作日', weathersit:'天气等级',
+  temp:'标准化气温', atemp:'标准化体感温度', hum:'标准化湿度', windspeed:'标准化风速',
+  casual:'临时用户租车量', registered:'注册用户租车量', cnt:'租车量'
+}))
+export const bikeLabels: Labels = {
+  ...identityLabels,
+  field: key => bikeFields.get(key) ?? key
+}

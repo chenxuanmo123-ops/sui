@@ -35,3 +35,4 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 
 
 import './refine.css'
+import './review-lab.css'

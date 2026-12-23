@@ -17,13 +17,14 @@ export default function VerdictHero({ result, labels, selected, onSelect }: {
  const sorted = [...result.points].sort((a, b) => b.value - a.value)
  const top = sorted[0], low = sorted[sorted.length - 1]
  const max = Math.max(...result.points.map(p => Math.abs(p.value)), 1)
- const heroValue = result.rateSummary ? result.rateSummary.value : top?.value
+ const focus = result.points.find(point=>point.label===selected)
+ const heroValue = result.rateSummary ? result.rateSummary.value : (focus??top)?.value
  const heroUnit = result.rateSummary ? '%' : result.mapping.unit
  return <div className="verdict-hero">
   <div className="verdict-lead">
-   <span className="verdict-tag">{result.rateSummary ? '总体比例 · 已真实计算' : '主答案 · 已真实计算'}</span>
+   <span className="verdict-tag">{result.rateSummary ? '总体比例 · 已真实计算' : focus ? '所选分组 · 已真实计算' : '全期概览 · 已真实计算'}</span>
    <div className="verdict-number"><strong>{heroValue === undefined ? '—' : formatNumber(heroValue, 2)}</strong><small>{heroUnit}</small></div>
-   <p className="verdict-caption">{result.rateSummary ? '当前范围按总分子 ÷ 总分母' : <>最高分组 · <b>{top ? labels.value(result.mapping.x, top.label) : '—'}</b></>}</p>
+   <p className="verdict-caption">{result.rateSummary ? '当前范围按总分子 ÷ 总分母' : focus ? <>当前分组 · <b>{labels.value(result.mapping.x,focus.label)}</b></> : <>最高分组 · <b>{top ? labels.value(result.mapping.x, top.label) : '—'}</b></>}</p>
    <dl className="verdict-facts">
     <div><dt>分组</dt><dd>{result.points.length}</dd></div>
     <div><dt>有效记录</dt><dd>{result.usedRows.toLocaleString()}</dd></div>

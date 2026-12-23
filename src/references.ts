@@ -81,6 +81,25 @@ function count(tokens: string[]) {
 
 // BM25 over chunks. Title tokens are indexed twice so a note whose title names
 // the topic wins over a passing mention, while body evidence still decides ties.
+// A small bilingual concept vector supplements BM25 for different wording.
+const concepts = [
+  /租车量|骑行量|租赁次数|bike rentals?|\bcnt\b/i,
+  /中位数|中间值|第50百分位|\bmedian\b|\bp50\b/i,
+  /日均|每日平均|平均每天|daily (?:average|mean)/i,
+  /异常值|离群点|极端值|\boutliers?\b/i,
+  /分母|基数|denominator/i,
+  /缺失值|空值|缺测|missing values?/i,
+  /环比|较上月|month.over.month/i,
+  /同比|去年同期|year.over.year/i,
+  /转化率|转化比例|conversion rate/i,
+  /辛普森|分层反转|simpson/i,
+]
+const vector = (text:string) => concepts.map(pattern=>Number(pattern.test(text)))
+export function conceptSimilarity(a:number[],b:number[]){
+  const norm=Math.hypot(...a)*Math.hypot(...b)
+  return norm ? a.reduce((s,n,i)=>s+n*b[i],0)/norm : 0
+}
+
 export function retrieveReferences(files: ReferenceDoc[], query: string, limit = REFERENCE_LIMITS.retrieved): ReferenceExcerpt[] {
   const terms = [...new Set(referenceTokens(query).filter(token => !STOP.has(token)))]
   if (!terms.length) return []
@@ -96,6 +115,7 @@ export function retrieveReferences(files: ReferenceDoc[], query: string, limit =
   const documentFrequency = new Map<string, number>()
   for (const term of terms) documentFrequency.set(term, frequencies.reduce((n, frequency) => n + (frequency.has(term) ? 1 : 0), 0))
   const k1 = 1.2, b = 0.75
+  const intent=vector(query)
   const scored = entries.map((entry, index) => {
     let score = 0
     for (const term of terms) {
@@ -111,6 +131,7 @@ export function retrieveReferences(files: ReferenceDoc[], query: string, limit =
     const matched = terms.reduce((n, term) => n + (frequencies[index].has(term) ? 1 : 0), 0)
     score *= 0.85 + 0.3 * (matched / terms.length)
     if (query.trim().length >= 2 && entry.chunk.text.toLowerCase().includes(query.replace(/\s+/g, ' ').trim().toLowerCase())) score += 1.4
+    if(intent.includes(1)) score+=1.65*conceptSimilarity(intent,vector(entry.doc.name+' '+entry.chunk.text))
     return { ...entry, score }
   }).filter(entry => entry.score >= 1.1).sort((a, b) => b.score - a.score)
   const picked: typeof scored = []

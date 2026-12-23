@@ -1,0 +1,28 @@
+.app-shell .quick-proof { display:none }
+.app-shell .review-lab {
+  min-width:0; max-width:100%; margin:8px 0 16px; padding:0 clamp(14px,2vw,24px);
+  border-radius:var(--radius-panel); background:#f3e5cf; color:#382919; overflow-wrap:anywhere
+}
+.review-lab summary { padding:13px 0; cursor:pointer; font-weight:700; color:#9f3c10 }
+.review-lab summary span { padding-left:8px; color:#675846; font-size:13px; font-weight:400 }
+.lab-content { padding:6px 0 20px; line-height:1.75 }
+.lab-content p,.lab-content h3 { margin:10px 0 }
+.lab-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px }
+.lab-fields label { display:grid; min-width:0; gap:4px; font-size:13px }
+.lab-fields select { width:100%; min-width:0; border-radius:var(--radius-control); background:#faf0df; color:#37291b; padding:9px }
+.lab-tools,.field-picks { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.lab-tools label.primary { cursor:pointer; display:inline-flex; align-items:center; padding:8px 14px; border-radius:var(--radius-control); background:#b94715; color:#fff5e3 }
+.lab-tools label:focus-within { outline:2px solid #185a6a; outline-offset:3px }
+.lab-scroll { max-height:240px; overflow:auto }
+.lab-scroll table { min-width:580px; width:100% }
+.lab-scroll :is(td,th) { padding:6px 10px; text-align:left }
+.field-picks { max-height:90px; overflow:auto }
+.field-picks button { max-width:100%; overflow-wrap:anywhere; white-space:normal }
+@media(max-width:850px){
+  .app-shell button.quick-proof { display:inline-flex; align-items:center; gap:8px; margin:4px 0 12px; min-height:42px; border-radius:var(--radius-control) }
+  .app-shell .explore-output .section-heading { flex-wrap:wrap; gap:10px }
+}
+@media(prefers-reduced-motion:no-preference){
+ .lab-content,.field-picks { animation:lab-enter 190ms ease-out }
+ @keyframes lab-enter { from { opacity:0; transform:translateY(-4px) } }
+}

@@ -338,7 +338,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       if (current !== version.current || key !== inputRef.current) return;
       setPlanned({ ...response, scope }); setPlannedInput(key);
       setOptionsOpen(false); setView(response.plan.tasks.length ? 'analysis' : 'chat');
-      setEvents(events => [...events, ...(response.tools?.length ? ['规划前调用了 ' + response.tools.length + ' 次工具查询：' + response.tools.map(t => t.term).join('、') + (response.tools.some(t => !t.error) ? '（公开百科，仅作术语背景，不是数据证据）。' : '（查询失败，未使用外部内容）。')] : []), ...(response.toolNote ? [response.toolNote] : []), ...(response.plan.knowledge?.length ? ['模型补充了 ' + response.plan.knowledge.length + ' 条通用知识回答：不来自当前数据，不参与计算，也不能作为计算证据。'] : []), response.plan.questions.length && response.plan.tasks.length ? '模型标记了待确认口径，但已给出可安全执行的描述性任务。' : response.plan.questions.length ? '当前没有可安全执行的任务，请补充澄清信息后重新规划。' : response.plan.tasks.length ? '模型计划通过结构与字段校验，等待确认口径。' : '模型只给出了通用知识回答；当前数据没有可安全执行的计算任务。']);
+      setEvents(events => [...events, ...(response.tools?.length ? ['规划前调用了 ' + response.tools.length + ' 次工具查询：' + response.tools.map(t => t.term).join('、') + (response.tools.some(t => !t.error) ? '（字段摘要和术语仅辅助规划）。' : '（查询失败，未使用外部内容）。')] : []), ...(response.toolNote ? [response.toolNote] : []), ...(response.plan.knowledge?.length ? ['模型补充了 ' + response.plan.knowledge.length + ' 条通用知识回答：不来自当前数据，不参与计算，也不能作为计算证据。'] : []), response.plan.questions.length && response.plan.tasks.length ? '模型标记了待确认口径，但已给出可安全执行的描述性任务。' : response.plan.questions.length ? '当前没有可安全执行的任务，请补充澄清信息后重新规划。' : response.plan.tasks.length ? '模型计划通过结构与字段校验，等待确认口径。' : '模型只给出了通用知识回答；当前数据没有可安全执行的计算任务。']);
     } catch (e) { if (current === version.current) setError(e instanceof Error ? e.message : '规划失败'); }
     finally { if (current === version.current) setBusy(''); }
   }
@@ -554,7 +554,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
               <p>{p!.tasks.length ? '我把问题拆成了可执行的任务。先核对口径，再确认计算。' : (p!.knowledge?.length ?? 0) > 0 ? '问题里有一部分无法用当前数据计算，我先给出通用知识说明，并列出需要补充的口径。' : '这份数据还不足以安全执行，需要你先补充下面的口径。'}</p>
               {p!.tasks.length > 0 && <ul>{p!.tasks.slice(0, 4).map(task => <li key={task.id}>{task.title}</li>)}</ul>}
               {(p!.knowledge?.length ?? 0) > 0 && <KnowledgeBlock items={p!.knowledge!} />}
-              {planned.tools?.length ? <p className="ai-msg-note">规划前调用工具查询：{planned.tools.map(t => t.term + (t.error ? '（查询失败，未使用外部内容）' : t.source ? '（' + t.source + '）' : '')).join('、')}。{planned.tools.some(t => !t.error) ? '公开百科只作术语背景，不是本次数据的证据。' : '本次没有获得外部资料，未影响计算与证据。'}</p> : null}{planned.toolNote ? <p className="ai-msg-note">{planned.toolNote}</p> : null}{p!.questions.length > 0 && <p className="ai-msg-note">{p!.questions.length} 个口径问题待核对，不会阻止已列出的安全任务；补充背景后可以重新规划。</p>}
+              {planned.tools?.length ? <p className="ai-msg-note">规划前调用工具查询：{planned.tools.map(t => t.term + (t.error ? '（查询失败，未使用外部内容）' : t.source ? '（' + t.source + '）' : '')).join('、')}。{planned.tools.some(t => !t.error) ? '字段摘要只辅助规划，公开百科只作背景。' : '本次没有获得外部资料，未影响计算与证据。'}</p> : null}{planned.toolNote ? <p className="ai-msg-note">{planned.toolNote}</p> : null}{p!.questions.length > 0 && <p className="ai-msg-note">{p!.questions.length} 个口径问题待核对，不会阻止已列出的安全任务；补充背景后可以重新规划。</p>}
               <div className="ai-msg-actions"><button type="button" className="secondary" onClick={() => setView('analysis')}>查看计划与口径<ChevronRight size={14} /></button>{p!.tasks.length > 0 && <button type="button" className="primary" onClick={() => setView('analysis')}>去确认计算<ChevronRight size={14} /></button>}</div>
             </div>
           </div>}
@@ -598,7 +598,11 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
           <form onSubmit={e => void plan(e)} className="ai-intake ai-composer">
             {!profiles.length && <button className="connect-prompt" type="button" onClick={onConfigure}><Settings2 size={16} /><span>连接你的 AI 模型</span><ChevronRight size={17} /></button>}
             <label htmlFor="analysis-goal" className="sr-only">分析目标</label>
-            <textarea id="analysis-goal" disabled={!!busy} rows={2} maxLength={3000} value={goal} onChange={e => { setGoal(e.target.value); setConfirmed(false); }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder={'直接问，例如：' + (dataset ? starterQuestions(dataset)[1] : '这份数据整体怎么样？') + '；不指定字段也可以。'} />
+            {dataset && /@[^@\s]*$/.test(goal) && <div className="field-picks" aria-label="插入字段">
+              {dataset.headers.filter(k=>k.toLowerCase().includes(goal.slice(goal.lastIndexOf('@')+1).toLowerCase())).slice(0,6).map(k=>
+                <button key={k} type="button" className="secondary" onClick={()=>{setGoal(goal.slice(0,goal.lastIndexOf('@'))+k+' ');setConfirmed(false);document.getElementById('analysis-goal')?.focus()}}>{k}</button>)}
+            </div>}
+            <textarea id="analysis-goal" disabled={!!busy} rows={2} maxLength={3000} value={goal} onChange={e => { setGoal(e.target.value); setConfirmed(false); }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder={'直接问，例如：' + (dataset ? starterQuestions(dataset)[1] : '这份数据整体怎么样？') + '；输入 @ 选择字段。'} />
             <div className="ai-actions">
               <button type="button" className="text-button chat-options-toggle" aria-controls="chat-options" aria-expanded={optionsOpen} onClick={()=>setOptionsOpen(!optionsOpen)}><Settings2 size={15}/>{optionsOpen?'收起':'选项'}{allowTools?' · 联网':''}</button>
               <button title="仅解释概念，不使用当前数据" className="text-button" type="button" onClick={() => void askConcept()} disabled={!goal.trim() || !ready || !!busy || askBusy}><BookOpen size={14} />{askBusy ? "正在生成…" : "问概念"}</button>

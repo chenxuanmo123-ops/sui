@@ -111,6 +111,7 @@ export default function WorkspaceWelcome({ onPick, onFile, busy, configured, onC
 
     </div>
 
+        <button className="primary quick-proof" onClick={onDemo} disabled={busy}>用真实数据核对月总量和日均 <ArrowUpRight size={16}/></button>
         <form className="hero-ask" onSubmit={event => { event.preventDefault(); const q = question.trim(); if (q) onAsk(q) }}>
           <input aria-label="分析问题" value={question} onChange={event => setQuestion(event.target.value)} placeholder="用骑行示例提问…" disabled={busy} />
           <button type="submit" disabled={busy || !question.trim()}>开始分析</button>

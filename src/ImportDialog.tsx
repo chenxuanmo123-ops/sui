@@ -6,8 +6,8 @@ import { aiRequest } from './ai';
 import { modelRequest } from './models';
 import type { ModelProfile } from './models';
 import type { Dataset } from './data';
-type Props = { file: File; models: ModelProfile[]; selected?: ModelProfile; onSelect: (id: string) => void; onConfigure: () => void; onClose: () => void; onImport: (dataset: Dataset) => void };
-export default function ImportDialog({ file, models, selected, onSelect, onConfigure, onClose, onImport }: Props) {
+type Props = { compare?: boolean; file: File; models: ModelProfile[]; selected?: ModelProfile; onSelect: (id: string) => void; onConfigure: () => void; onClose: () => void; onImport: (dataset: Dataset) => void };
+export default function ImportDialog({ compare, file, models, selected, onSelect, onConfigure, onClose, onImport }: Props) {
   const ref = useRef<HTMLDialogElement>(null), pdf = useRef<OpenPDF | null>(null), version = useRef(0), operation = useRef<AbortController | null>(null);
   const [doc, setDoc] = useState<ImportDocument | null>(null), [tableIndex, setTableIndex] = useState(0), [page, setPage] = useState(1), [pages, setPages] = useState(0);
   const [busy, setBusy] = useState('正在读取文件结构'), [error, setError] = useState(''), [header, setHeader] = useState(0), [last, setLast] = useState(0), [confirmed, setConfirmed] = useState(false), [visionConsent, setVisionConsent] = useState(false);
@@ -108,6 +108,6 @@ export default function ImportDialog({ file, models, selected, onSelect, onConfi
         <details className="import-warnings" open><summary><AlertTriangle size={15} />需要检查的导入事项（{table.warnings.length}）</summary><ul>{table.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></details>
       </>}
     </div>
-    <footer className="import-footer"><label className="ai-check"><input id="confirm-import" type="checkbox" disabled={!!busy || !preview.parsed} checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />我已核对表头、范围、列对齐与数值；导入选定表格</label><div><button className="secondary" onClick={onClose}>取消</button><button className="primary" disabled={!!busy || !confirmed || !preview.parsed} onClick={() => void commit()}><ArrowRight size={16} />确认导入并分析</button></div></footer>
+    <footer className="import-footer"><label className="ai-check"><input id="confirm-import" type="checkbox" disabled={!!busy || !preview.parsed} checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />我已核对表头、范围、列对齐与数值；导入选定表格</label><div><button className="secondary" onClick={onClose}>取消</button><button className="primary" disabled={!!busy || !confirmed || !preview.parsed} onClick={() => void commit()}><ArrowRight size={16} />{compare?'确认核对，保留原表':'确认导入并分析'}</button></div></footer>
   </dialog>;
 }
