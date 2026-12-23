@@ -118,22 +118,23 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
     <section className="sheet-block verdict-block" id={'sheet-conclusion-' + result.id} data-step="conclusion" aria-label="步骤一 结论与口径">
       <header className="sheet-step"><b>01</b><span>结论与口径</span></header>
       <div className="sheet-body">
-        <MonthReview onFocusMonth={setSelection} key={result.id} result={result} dataset={dataset} onRows={month=>{ setSelection(month); onEvidence(result.id,month) }} />
         <div data-tour="months" />
-        <VerdictHero result={result} labels={labels} selected={selection} onSelect={setSelection} />
+        <MonthReview onFocusMonth={setSelection} key={result.id} result={result} dataset={dataset} onRows={month=>{ setSelection(month); onEvidence(result.id,month) }} />
         <div data-tour="peak" />
+        <VerdictHero result={result} labels={labels} selected={selection} onSelect={setSelection} />
+        <div data-tour="summary" />
         <div className="case-summary">
           <div><b>是什么</b><p>{result.finding}</p></div>
           <div><b>为什么可信</b><p>浏览器内只读 SQL 计算；{result.points.length} 个分组、{result.usedRows.toLocaleString()} 条有效记录；实际 SQL、参数与快照可在证据里核对。</p></div>
           <div><b>不能得出</b><p>只描述当前范围内的聚合值，不解释原因，也不能外推为总体或预测。</p></div>
         </div>
-        <div data-tour="summary" />
         {result.rateSummary && <div className="verdict-chips">
           <span><b>分子</b> {formatNumber(result.rateSummary.numerator, 0)}</span>
           <span><b>分母</b> {formatNumber(result.rateSummary.denominator, 0)}</span>
           <span><b>排除</b> {result.rateSummary.excluded} 条未知或缺失</span>
         </div>}
         {result.mapping.rate && <p className="bundle-formula">分子：{labels.field(result.mapping.metric)} = {JSON.stringify(result.mapping.rate.successValue)}；分母：{JSON.stringify(result.mapping.rate.eligibleValues)}。总体比例按总分子 ÷ 总分母计算。</p>}
+        <div data-tour="receipt" />
         <div className="evidence-receipt" aria-label="这条结论的证据">
           <span className="receipt-label">证据摘要</span>
           <button type="button" onClick={() => jumpTo('chart')}><b>计划</b>{labels.field(result.mapping.x)}{result.mapping.timeBucket === 'month' ? ' 按月' : result.mapping.timeBucket === 'year' ? ' 按年' : ''}分组 · {aggregateNames[result.mapping.aggregate]} {labels.field(result.mapping.metric)}</button>
@@ -144,7 +145,6 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
           <span className="receipt-arrow" aria-hidden="true">→</span>
           <button type="button" onClick={() => onEvidence(result.id)}><b>来源</b>逐行可回查</button>
         </div>
-        <div data-tour="receipt" />
         {!result.mapping.rate && onUnit && <details className="unit-decl-fold"><summary>指标单位：{result.mapping.unit || '未声明'}{result.unitSource === 'user' ? '（由你声明）' : '（点开声明，不参与计算）'}</summary><UnitDeclaration id={result.id} unit={result.mapping.unit} source={result.unitSource} onSave={unit => onUnit(result.id, unit)} /></details>}
       </div>
     </section>

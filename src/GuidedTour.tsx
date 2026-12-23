@@ -21,12 +21,29 @@ export default function GuidedTour({ onClose }: { onClose: () => void }) {
     const element = document.querySelector('.manual-bundle ' + current.target)
     if (!element) return
     element.classList.add('tour-spot')
-    const start = current.anchor === 'chart' ? anchor : element
-    const top = document.querySelector('.app-deck')?.getBoundingClientRect().height ?? 60
-    const space = top + 76
-    window.scrollBy({top: (start ?? element).getBoundingClientRect().top - space,
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
-    return () => element.classList.remove('tour-spot')
+    const card=anchor?.querySelector<HTMLElement>('.tour-card')
+    const align=(animate:boolean)=>{
+      if(!card)return
+      const header=document.querySelector<HTMLElement>('.app-deck')
+      let inset=header?.offsetHeight??0
+      for(const bar of document.querySelectorAll<HTMLElement>('.workbench-toolbar,.manual-bundle .sheet-jump')){
+        const style=getComputedStyle(bar)
+        if(style.position==='sticky'&&bar.offsetHeight){
+          inset=Math.max(inset,(parseFloat(style.top)||0)+bar.offsetHeight)
+        }
+      }
+      const top=inset+12
+      const delta=card.getBoundingClientRect().top-top
+      window.scrollBy({top:delta,behavior:animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'})
+    }
+    const resize=()=>align(false)
+    card?.focus({preventScroll:true})
+    align(true)
+    window.addEventListener('resize',resize)
+    return ()=>{
+      element.classList.remove('tour-spot')
+      window.removeEventListener('resize',resize)
+    }
   }, [current,anchor])
 
   useEffect(() => {
@@ -36,7 +53,7 @@ export default function GuidedTour({ onClose }: { onClose: () => void }) {
   }, [onClose])
 
   if (!anchor) return null
-  return createPortal(<aside className="tour-card" role="dialog" aria-label="60 秒导览" aria-live="polite">
+  return createPortal(<aside className="tour-card" tabIndex={-1} role="dialog" aria-label="60 秒导览" aria-live="polite">
     <header><span>60 秒导览 · {step + 1} / {STEPS.length}</span><button className="icon-button" aria-label="结束导览" onClick={onClose}><X size={16} /></button></header>
     <h3>{current.title}</h3>
     <p>{current.body}</p>
