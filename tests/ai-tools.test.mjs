@@ -99,3 +99,43 @@ test('字段工具只返回摘要，拒绝未知列并优先尊重用户纠正�
   assert.match(inspectField([{field:'dteday',numeric:0}],'dteday').caution,/时间分组/);
   assert.match(inspectField(dataset.columns,'country').caution,/计数/);
 });
+
+test('连续核查使用上轮结果，未授权的网络工具不可用，重复调用结束', async () => {
+  const calls = [];
+  let network = 0;
+  const upstream = createServer(async (req,res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    calls.push(body);
+    res.writeHead(200, {'Content-Type':'application/json'});
+    if (body.tools) {
+      const first = calls.length === 1;
+      const name = first ? 'inspect_field' : 'audit_mapping';
+      const args = first ? {field:'year'} : {group:'year',metric:'value',aggregate:'sum'};
+      const tool_calls = [{id:'step'+calls.length,type:'function',function:{name,arguments:JSON.stringify(args)}}];
+      res.end(JSON.stringify({choices:[{message:{tool_calls}}]}));
+    } else res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(plan)}}]}));
+  });
+  const url = await listen(upstream);
+  try {
+    const service = createAiService([{id:'tools',name:'工具测试',model:'test-tools',apiKey:'test',baseURL:url}], {
+      store:store(),lookup:async()=>{network++;throw new Error()}
+    });
+    const result = await service({
+      method:'POST',path:'/api/ai/plan',remoteAddress:'local',signal:new AbortController().signal,
+      readBody:async()=>({providerId:'tools',question:'年度比较',dataset,inspectFields:true,stream:true})
+    });
+    const events = (await new Response(result.payload).text()).trim().split('\n\n').map(line=>JSON.parse(line.slice(6)));
+    assert.equal(events.at(-1).kind,'done');
+    assert.equal(events.at(-1).result.plan.goal,plan.goal);
+    assert.deepEqual(events.filter(e=>e.kind==='tool').map(e=>e.text.slice(0,5)),['第 1 轮','第 2 轮']);
+    assert.ok(events.some(e=>e.kind==='draft' && e.text===plan.goal));
+    assert.equal(calls.length,4);
+    assert.equal(network,0);
+    assert.ok(calls[0].tools.every(t=>t.function.name!=='lookup_term'));
+    assert.equal(JSON.parse(calls[1].messages.at(-1).content).field,'year');
+    assert.equal(JSON.parse(calls[2].messages.at(-1).content).metric,'value');
+    assert.match(events.at(-1).result.toolNote,/重复/);
+  } finally {await close(upstream)}
+});

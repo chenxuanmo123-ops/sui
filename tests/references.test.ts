@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REFERENCE_LIMITS, chunkText, referenceKey, referenceQuery, referenceTokens, retrieveReferences, reviewReferencesFor } from '../src/references'
+import { embeddingTexts, REFERENCE_LIMITS, chunkText, referenceKey, referenceQuery, referenceTokens, retrieveReferences, reviewReferencesFor } from '../src/references'
 import type { ReferenceDoc } from '../src/references'
 import { KNOWLEDGE_BASE } from '../src/knowledge'
 
@@ -171,5 +171,25 @@ describe('内置行业资料的相关性', () => {
   it('允许用户提供的专用文档按原文命中', () => {
     const file = doc({name:'能源数据补充说明',chunks:[{text:'租车量按日期汇总后分地区排名，单位次。'}]})
     expect(retrieveReferences([file], '租车量按日期汇总后分地区排名').some(hit=>hit.source==='file')).toBe(true)
+  })
+})
+
+describe('本地语义检索',()=>{
+  it('没有词面交集时保留可靠的语义匹配，不发送向量',()=>{
+    const docs=[doc()]
+    const query='退货怎么算'
+    const scores=embeddingTexts(docs).map(()=>0)
+    scores[scores.length-1]=0.76
+    expect(retrieveReferences(docs,query).some(r=>r.source==='file')).toBe(false)
+    const matches=retrieveReferences(docs,query,4,scores)
+    expect(matches.find(r=>r.source==='file')?.text).toBe(docs[0].chunks[0].text)
+    expect(JSON.stringify(matches)).not.toContain('0.76')
+  })
+  it('低相似、无效或错位的向量不新增附件命中',()=>{
+    const docs=[doc()]
+    const query='火星离太阳有多远'
+    for(const scores of [[1],embeddingTexts(docs).map(()=>NaN),embeddingTexts(docs).map(()=>0.36)]){
+      expect(retrieveReferences(docs,query,4,scores)).toEqual(retrieveReferences(docs,query))
+    }
   })
 })

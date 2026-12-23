@@ -212,11 +212,12 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const stale = Boolean(planned && inputKey !== plannedInput);
   const filterWarnings = useMemo(() => dataset && planned && !stale ? inspectPlanFilters(dataset, planned.plan) : [], [dataset, planned, stale]);
   // Retrieval is local and deterministic: same question + same docs -> same excerpts.
-  const semantic = useMemo(()=>createSearch(), [dataset?.loadedAt]);
+  const semantic = useMemo(()=>createSearch(), [dataset?.loadedAt, dataset?.fingerprint, referenceDocs]);
   useEffect(()=>()=>semantic.dispose(),[semantic]);
   const query = referenceQuery(question, requestContext);
   const [previewOpen,setPreviewOpen]=useState(false);
   const [preview,setPreview]=useState<{query:string;docs:ReferenceDoc[];hits:ReferenceExcerpt[];count:number}>();
+  useEffect(()=>setPreview(undefined),[referenceDocs]);
   const match = vectors && preview?.query===query && preview.docs===referenceDocs ? preview : undefined;
   const references = useMemo(()=>match?.hits ?? retrieveReferences(referenceDocs,query),[match,referenceDocs,query]);
   useEffect(()=>{
@@ -268,7 +269,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   useEffect(() => {
     setTaskProgress({}); setResumePending(false); setStopping(false);
     version.current++; controller.current?.abort(); setBusy(''); setPlanned(null); setReview(null); setReviewReferences([]); setReferenceDocs([]); setReferenceError(''); setFacts([]); setRunIds([]); setRunTaskIds([]); setExecutionFailures([]); setRunResults([]); setHasExecuted(false); setRepairRounds(0); setPendingTaskIds(null); setRepairChanges([]); setEvents([]); setError(''); setConfirmed(false); setGoal(''); setContext(''); setScope(undefined); setHistory([]); historyRun.current = '';
-    setView('chat'); setAskedQuestion(''); setAutoAsk(null);
+    setView('chat'); setAskedQuestion(''); setAutoAsk(null); setLive([]); setRetrieval('');
     lookupController.current?.abort(); setLookup(null); setLookupError(''); setLookupBusy(false);
     askController.current?.abort(); setAskText(''); setAskQuestion(''); setAskError(''); setAskBusy(false);
   }, [dataset?.fingerprint, dataset?.loadedAt]);
@@ -384,6 +385,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
         : { hits:retrieveReferences(referenceDocs,target), count:0 };
       if (c.signal.aborted || current !== version.current || key !== inputRef.current) return;
       const excerpts=selection.hits;
+      if(vectors && !match) setPreview({...selection,query:target,docs:referenceDocs});
       const mode=selection.count ? '本地 BGE + BM25 · 检索 '+selection.count+' 段' : vectors ? '向量检索未完成，已回退到关键词检索' : '关键词检索';
       const notice=mode+' · 选用 '+excerpts.length+' 段';
       setRetrieval(notice);
@@ -596,7 +598,6 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
               and say what is actually pending — the plan, nothing computed yet. */}
           {busy === 'plan' && !planned && <div className="ai-turn">
             <div className="ai-msg ai-msg-user"><p>{askedQuestion || question}</p></div>
-
           </div>}
           {planned && <div className="ai-turn">
             <div className="ai-msg ai-msg-user"><p>{currentQuestion}</p></div>

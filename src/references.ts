@@ -25,7 +25,7 @@ export const REFERENCE_LIMITS = {
 } as const
 
 // The assistant's own knowledge base lives in knowledge.ts. Retrieval is the
-// same keyword ranking used for uploaded files; only matched excerpts travel.
+// same hybrid ranking used for uploaded files; only matched excerpts travel.
 const domainTerms = new Map<ReferenceDoc, string[]>()
 const methodDocs: ReferenceDoc[] = KNOWLEDGE_BASE.entries.map((note, index) => {
   const chunks = chunkText(note.body, 500, 0)
@@ -35,7 +35,7 @@ const methodDocs: ReferenceDoc[] = KNOWLEDGE_BASE.entries.map((note, index) => {
 })
 
 
-const STOP = new Set(['数据', '分析', '如何', '什么', '怎么', '是否', '可以', '一个', '这个', '哪些', '问题', '情况', 'the', 'and', 'for', 'with', 'that', 'this', 'are', 'was', 'from'])
+const STOP = new Set(['数据', '分析', '如何', '什么', '怎么', '是否', '可以', '一个', '这个', '哪些', '有多', '地方', '当成', '的地', '的影', '问题', '情况', 'the', 'and', 'for', 'with', 'that', 'this', 'are', 'was', 'from'])
 
 export function chunkText(input: string, max: number = REFERENCE_LIMITS.chunk, overlap: number = REFERENCE_LIMITS.overlap): string[] {
   const text = input.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
@@ -120,6 +120,8 @@ export function retrieveReferences(files: ReferenceDoc[], query: string, limit =
   for (const term of terms) documentFrequency.set(term, frequencies.reduce((n, frequency) => n + (frequency.has(term) ? 1 : 0), 0))
   const k1 = 1.2, b = 0.75
   const intent=vector(query)
+  const cosines = similarities?.length === entries.length ? similarities : undefined
+  const best = cosines?.reduce((max,n)=>Number.isFinite(n) ? Math.max(n,max) : max,0) ?? 0
   const scored = entries.map((entry, index) => {
     let score = 0
     for (const term of terms) {
@@ -135,10 +137,18 @@ export function retrieveReferences(files: ReferenceDoc[], query: string, limit =
     score *= 0.85 + 0.3 * (matched / terms.length)
     if (query.trim().length >= 2 && entry.chunk.text.toLowerCase().includes(query.replace(/\s+/g, ' ').trim().toLowerCase())) score += 1.4
     if(intent.includes(1)) score+=1.65*conceptSimilarity(intent,vector(entry.doc.name+' '+entry.chunk.text))
-    // Combine a bounded cosine bonus with the lexical score. A strong semantic
-    // match can independently recall a paraphrase with no shared keywords.
-    const cosine=similarities?.[index]
-    if(cosine!==undefined&&Number.isFinite(cosine))score+=Math.max(0,Math.min(1,cosine)-0.47)*8
+    const cosine = cosines?.[index]
+    if (cosine !== undefined && Number.isFinite(cosine)) {
+      const floor = entry.doc.source === 'file' ? 0.53 : 0.44
+      const top = cosine >= floor && cosine === best
+      // An incidental two-character overlap like “影响” often scores above
+      // a paraphrase. Require support for weak single-token method matches.
+      const weak = entry.doc.source==='method' && terms.length>=4 && matched===1 &&
+        !terms.some(t=>t.length>2 && frequencies[index].has(t)) && !intent.includes(1)
+      if (weak && !top) score = cosine < floor ? 0 : Math.min(score, 0.8)
+      if (score > 0 || top) score += Math.max(0, Math.min(1,cosine)-0.38)*8
+      if (top) score += 1.8
+    }
     return { ...entry, score }
   }).filter(entry => entry.score >= 1.1).sort((a, b) => b.score - a.score)
   const picked: typeof scored = []
