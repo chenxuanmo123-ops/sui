@@ -194,6 +194,12 @@ describe('本地语义检索',()=>{
   })
 })
 
+it('无关问题只有中等相似度时不召回通用方法说明',()=>{
+  const texts = embeddingTexts([])
+  const similarities = texts.map(text=>text.startsWith('列名只是候选') ? 0.484 : 0.38)
+  expect(retrieveReferences([], 'Python 怎么安装？', 4, similarities)).toEqual([])
+})
+
 it('口语问法保留语义最接近的口径，并排除无关问题',()=>{
   const texts = embeddingTexts([])
   const similarities = texts.map(text=>text.startsWith('缺失值不是零') ? 0.57 : 0.38)

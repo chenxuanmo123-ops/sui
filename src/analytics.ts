@@ -49,7 +49,11 @@ export function runAggregate(db: Database, d: Dataset, m: Mapping, question: str
  if(rowScope) predicates.push('_record IN ('+rowScope.rowIds.join(',')+')')
  if (m.filter) { if(!m.value) throw new Error('请选择筛选值'); predicates.push(col(d,m.filter)+' = ?'); params.push(m.value) }
  for(const c of m.conditions ?? []) { if(!['eq','gte','lte','empty','notEmpty'].includes(c.operator)) throw new Error('无效筛选条件'); const ccol=col(d,c.field); if(c.operator==='empty') predicates.push('('+ccol+' IS NULL OR TRIM('+ccol+") = '')"); else if(c.operator==='notEmpty') predicates.push('('+ccol+' IS NOT NULL AND TRIM('+ccol+") <> '')"); else { predicates.push(c.operator==='eq' ? ccol+' = ?' : ccol+' IS NOT NULL AND compare_labels('+ccol+', ?) '+(c.operator==='gte'?'>=':'<=')+' 0'); params.push(c.value) } }
- const cte=`WITH scoped AS (SELECT _record, ${x} AS raw_label, ${metric} AS raw_value, CASE WHEN TRIM(COALESCE(${x}, '')) <> '' THEN time_bucket(${x}, ?) ELSE NULL END AS label FROM data${predicates.length ? ' WHERE ' + predicates.join(' AND ') : ''}), selected AS (SELECT * FROM scoped WHERE label IS NOT NULL`
+ // When the task explicitly filters the grouping column itself for empty values,
+ // those rows carry no label; keep them as one visible "（空）" group instead of dropping them.
+ const blankGroup=(m.conditions??[]).some(c=>c.field===m.x&&c.operator==='empty')
+ const labelExpr=blankGroup?`CASE WHEN TRIM(COALESCE(${x}, '')) <> '' THEN time_bucket(${x}, ?) ELSE '（空）' END`:`CASE WHEN TRIM(COALESCE(${x}, '')) <> '' THEN time_bucket(${x}, ?) ELSE NULL END`
+ const cte=`WITH scoped AS (SELECT _record, ${x} AS raw_label, ${metric} AS raw_value, ${labelExpr} AS label FROM data${predicates.length ? ' WHERE ' + predicates.join(' AND ') : ''}), selected AS (SELECT * FROM scoped WHERE label IS NOT NULL`
  let scope=cte
  if(m.from) {scope+=' AND compare_labels(label, ?) >= 0';params.push(m.from)}
  if(m.to) {scope+=' AND compare_labels(label, ?) <= 0';params.push(m.to)}
@@ -78,7 +82,17 @@ export function runAggregate(db: Database, d: Dataset, m: Mapping, question: str
  if(isPercentile(m.aggregate)) sql=scope+', '+percentileCTE('label','b.label = r.label',percentileP[m.aggregate],valid,'selected')+', records AS (SELECT label, GROUP_CONCAT(_record) AS all_records FROM ranked GROUP BY label) SELECT picked.label, '+percentileExpression()+' AS value, rec.all_records AS source_records FROM picked JOIN records rec ON rec.label = picked.label GROUP BY picked.label LIMIT '+(MAX_GROUPS+1)
  else sql=scope+' SELECT label, '+agg('raw_value',m.aggregate)+' AS value, GROUP_CONCAT(_record) AS source_records FROM selected WHERE '+valid+' GROUP BY label LIMIT '+(MAX_GROUPS+1)
  const result=rows(db,sql,params)
- if(!result.length) throw new Error('当前口径没有有效数值。请检查字段、筛选值和范围；缺失值不会按 0 处理。')
+ if(!result.length){
+  // A count/distinct task that explicitly filters on empty/notEmpty conditions can
+  // legitimately match zero rows; its answer is 0 records, not an error.
+  const missingCheck=(m.conditions??[]).some(c=>c.operator==='empty'||c.operator==='notEmpty')
+  if(missingCheck&&(m.aggregate==='count'||m.aggregate==='distinct')){
+   const stats=rows(db,scope+' SELECT (SELECT COUNT(*) FROM selected), (SELECT COUNT(*) FROM scoped WHERE label IS NULL)',params)[0]
+   const points=[{label:'（无匹配记录）',value:0,rowIds:[],scopeRowIds:[]}]
+   return {scope:rowScope?structuredClone(rowScope):undefined,id,question,mapping:structuredClone(m),points,usedRows:0,matched:Number(stats[0]),skipped:Number(stats[1]),createdAt:new Date().toISOString(),datasetHash:d.fingerprint,finding:'按当前空值条件没有匹配记录，记录数为 0 条。',sql:preamble(d)+sql,parameters:params as (string|number|null)[],operations:['SQLite / sql.js 真实执行参数化只读查询','数据快照：'+d.fingerprint,aggregateNames[m.aggregate]+'；空值条件无匹配记录按 0 条返回','SQL 列映射及参数见下方，来源记录号对应当前快照']}
+  }
+  throw new Error('当前口径没有有效数值。请检查字段、筛选值和范围；缺失值不会按 0 处理。')
+ }
  if(result.length>MAX_GROUPS) throw new Error(`分组超过 ${MAX_GROUPS} 个，请缩小范围或选择更粗的分组。`)
  const allGroupRows=new Map(rows(db,scope+' SELECT label, GROUP_CONCAT(_record) FROM selected GROUP BY label',params).map(r=>[String(r[0]),String(r[1]).split(',').map(Number)]))
  const points=result.map(r=>({label:String(r[0]),value:Number(r[1]),rowIds:String(r[2]).split(',').map(Number),scopeRowIds:allGroupRows.get(String(r[0]))})).sort((a,b)=>compareLabels(a.label,b.label))

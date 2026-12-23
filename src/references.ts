@@ -140,7 +140,9 @@ export function retrieveReferences(files: ReferenceDoc[], query: string, limit =
     const cosine = cosines?.[index]
     if (cosine !== undefined && Number.isFinite(cosine)) {
       const floor = entry.doc.source === 'file' ? 0.53 : 0.44
-      const top = cosine >= floor && cosine === best
+      // A method note joins only when the question already shares a term with it or
+      // the vector similarity is very high; generic notes must not displace lexical hits.
+      const top = cosine >= floor && cosine === best && (score > 0 || cosine >= 0.60)
       // An incidental two-character overlap like “影响” often scores above
       // a paraphrase. Require support for weak single-token method matches.
       const weak = entry.doc.source==='method' && terms.length>=4 && matched===1 &&

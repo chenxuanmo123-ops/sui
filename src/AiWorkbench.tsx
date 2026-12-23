@@ -160,7 +160,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const [askBusy, setAskBusy] = useState(false);
   const askController = useRef<AbortController | null>(null);
   const [optionsOpen,setOptionsOpen] = useState(false);
-  const [inspectFields,setInspectFields]=useState(false);
+  const [inspectFields,setInspectFields]=useState(true);
   const [vectors,setVectors]=useState(true);
   const [retrieval,setRetrieval]=useState('');
   const [live,setLive]=useState<AnalysisEvent[]>([]);
@@ -214,6 +214,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   // Retrieval is local and deterministic: same question + same docs -> same excerpts.
   const semantic = useMemo(()=>createSearch(), [dataset?.loadedAt, dataset?.fingerprint, referenceDocs]);
   useEffect(()=>()=>semantic.dispose(),[semantic]);
+  useEffect(()=>{ if(vectors) semantic.warm() },[semantic,vectors]);
   const query = referenceQuery(question, requestContext);
   const [previewOpen,setPreviewOpen]=useState(false);
   const [preview,setPreview]=useState<{query:string;docs:ReferenceDoc[];hits:ReferenceExcerpt[];count:number}>();

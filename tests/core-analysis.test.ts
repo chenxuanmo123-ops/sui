@@ -114,3 +114,11 @@ describe('表头和换行解析边界（非业务数据）',()=>{
   expect(decoded.text.replace(/^﻿/,'')).toBe('a,b\n1,2')
  })
 })
+
+describe('空值计数任务',()=>{
+ const blank:Dataset={...data,headers:['组','标记','值'],rows:[{'组':'a','标记':null,'值':'1'},{'组':'a','标记':'x','值':'2'},{'组':'b','标记':'  ','值':'3'},{'组':'b','标记':'y','值':'4'}]}
+ const base:Mapping={x:'组',metric:'值',aggregate:'count',filter:'',value:'',from:'',to:'',unit:'条',timeBucket:'none'}
+ it('按被检查字段分组统计空值时保留（空）组，不丢记录',()=>use(engine=>{const r=runAggregate(engine,blank,{...base,x:'标记',metric:'标记',conditions:[{field:'标记',operator:'empty',value:''}]},'空值计数',1);expect(r.points.map(p=>({label:p.label,value:p.value,rowIds:p.rowIds.length}))).toEqual([{label:'（空）',value:2,rowIds:2}]);expect(r.usedRows).toBe(2)},blank))
+ it('没有任何空值行时计数为 0 条而不是报错',()=>use(engine=>{const r=runAggregate(engine,data,{...base,x:'year',metric:'year',conditions:[{field:'year',operator:'empty',value:''}]},'空值计数',1);expect(r.points).toEqual([{label:'（无匹配记录）',value:0,rowIds:[],scopeRowIds:[]}]);expect(r.usedRows).toBe(0);expect(r.finding).toContain('0 条')}))
+ it('数值聚合在空值条件下无匹配记录时仍然拒绝',()=>use(engine=>{expect(()=>runAggregate(engine,data,{...map,conditions:[{field:'year',operator:'empty',value:''}]},'空',1)).toThrow(/没有有效数值/)}))
+})

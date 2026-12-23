@@ -31,7 +31,7 @@ async function encode(text:string){
   cache.set(text,vector)
   return vector
 }
-self.onmessage=async({data}:{data:{query:string;texts:string[]}})=>{
+self.onmessage=async({data}:{data:{id?:number;query:string;texts:string[]}})=>{
   try{
     const query=await encode('为这个句子生成表示以用于检索相关文章：'+data.query)
     const scores:number[]=[]
@@ -39,6 +39,6 @@ self.onmessage=async({data}:{data:{query:string;texts:string[]}})=>{
       const doc=await encode(text)
       scores.push(query.reduce((s,n,i)=>s+n*doc[i],0))
     }
-    self.postMessage({scores})
-  }catch{self.postMessage({error:true})}
+    self.postMessage({id:data.id,scores})
+  }catch{self.postMessage({id:data.id,error:true})}
 }
