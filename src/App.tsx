@@ -300,6 +300,8 @@ export default function App() {
   }
 
   function installDataset(next: Dataset) {
+    setAssistantSeed(undefined)
+    setLabHash('')
     setAllowAutoInspection(true)
     next = { ...next, originalFileHash: next.originalFileHash || next.origin?.fileHash || (!next.preparation ? next.fingerprint : undefined), originalFileName: next.originalFileName || next.title }
     setWorkspaceSection('analysis'); setAnalysisDraft(''); setAssistantOpen(false); setFieldsOpen(false); datasetRef.current = next; setBundle(null); setBundleHistory([]); bundleRegistry.current.clear(); setInspectorOpen(false); setExploreSession(null); setCompareSession(null); setConsoleTable(null); setPreparationHistory([]); setFieldRoles({}); setRolesOpen(false); setQuestionError(null); setRunningQuestion(null); setPendingReplace(null); setShowPage(false); setDataset(next); setMapping(defaultMapping(next, profileDataset(next))); setHistory([]); setActiveId(null)
@@ -336,7 +338,7 @@ export default function App() {
     if (dataset) { setPendingReplace({ kind: 'sample' }); return }
     void fetchSampleDataset()
   }
-  async function fetchSampleDataset() {
+  async function fetchSampleDataset(welcomeQuestion?: string) {
     const version = ++request.current
     abort.current?.abort(); const controller = new AbortController(); abort.current = controller
     setLoading(true); setError(''); setErrorLink(null); setNotice('')
@@ -355,9 +357,14 @@ export default function App() {
       // Not `isPublic`: that flag drives the OWID rule tools and Chinese column
       // aliases. The provenance entry is chosen by the file digest instead.
       installDataset({ title: SAMPLE_TITLE, sourceUrl: SAMPLE_SOURCE_URL, originalFileHash, originalFileName: 'day.csv', ...parsed, loadedAt: new Date().toISOString(), fingerprint: hash, isPublic: false })
+      if (welcomeQuestion) {
+        setAssistantSeed({question:welcomeQuestion, context:'', nonce:Date.now(), auto:true})
+        setAssistantOpen(true)
+      }
       setNotice('已载入随应用附带的 UCI 公开示例 day.csv（731 天），SHA-256 校验一致。数据在浏览器本地解析与计算；请先说明分析目标与字段口径。')
     } catch (e) {
       if (version !== request.current || (e instanceof DOMException && e.name === 'AbortError')) return
+      demoPending.current = tourPending.current = false
       setError(`内置示例加载失败：${e instanceof Error ? e.message : '读取异常'}。仍可导入自己的 CSV、Excel、PDF，或从网页载入公开数据。`)
     } finally { if (version === request.current) setLoading(false) }
   }
@@ -569,19 +576,11 @@ export default function App() {
     restore(item); setWorkspaceSection('evidence'); setDataTab('result'); setEvidenceTab(label ? 'rows' : 'method'); setSelectedPoint(label ?? '')
     requestAnimationFrame(() => document.getElementById('workspace-evidence')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
-  const askPending = useRef<string | null>(null)
   function askFromWelcome(q: string) {
-    if (!dataset) { askPending.current = q; void loadSampleDataset(); return }
+    if (!dataset) { void fetchSampleDataset(q); return }
     setAssistantSeed({ question: q, context: '', nonce: Date.now(), auto: true })
     setAssistantOpen(true)
   }
-  useEffect(() => {
-    if (!askPending.current || !dataset) return
-    const q = askPending.current
-    askPending.current = null
-    setAssistantSeed({ question: q, context: '', nonce: Date.now(), auto: true })
-    setAssistantOpen(true)
-  }, [dataset])
   const demoPending = useRef(false)
   const showDemoResult = useRef(false)
   async function runDemo() {
@@ -851,7 +850,7 @@ export default function App() {
           {dataset && bundle && <AnalysisResults key={bundle.id||bundle.response.generatedAt} bundle={bundle} dataset={dataset} overrides={fieldRoles} onEvidence={openAiEvidence} onFollowUp={askSelected} onParent={showParent} onBackToCheckup={backToCheckup} onRoles={()=>setRolesOpen(true)} onUnit={declareUnit}/>}
           {!bundle && !!dataset && <div className="studio-layout" hidden={!active && !inspectorOpen}><div className="canvas-column">
               <details className="dataset-orientation" hidden={!!active} open={bundle ? inspectorOpen : undefined}><summary><Database size={17}/><span>AI 数据定位与授权</span><small>理解字段 · 确认分析边界</small><ChevronRight size={16}/></summary>
-            <InitialAnalysis allowAutomatic={allowAutoInspection} dataset={dataset} profile={models.defaultProfile} confirmedRoles={confirmedRoles} loading={loading} onConfigure={() => setShowModels(true)} onQuestion={(question, context) => { setAssistantSeed({ question, context, nonce: Date.now(), auto: true }); setAssistantOpen(true); }} />
+            <InitialAnalysis key={JSON.stringify([dataset?.fingerprint,dataset?.loadedAt])} allowAutomatic={allowAutoInspection} dataset={dataset} profile={models.defaultProfile} confirmedRoles={confirmedRoles} loading={loading} onConfigure={() => setShowModels(true)} onQuestion={(question, context) => { setAssistantSeed({ question, context, nonce: Date.now(), auto: true }); setAssistantOpen(true); }} />
               </details>
               <div hidden={(!active && !inspectorOpen) || (!!bundle && !inspectorOpen)}>
             <div className="canvas-title" hidden={!!active}><span><BarChart3 size={17} />分析画布</span><span className="canvas-state">{dataset ? '数据已就绪 · 等待分析' : '等待导入数据'}</span></div>
@@ -894,7 +893,7 @@ export default function App() {
     </main>
     </div>
     {tourOpen && active && <GuidedTour onClose={() => setTourOpen(false)} />}
-    <AssistantWindow docked open={assistantOpen} onClose={() => setAssistantOpen(false)}>{(assistantOpen || assistantVisited) && <Suspense fallback={<p role="status">正在加载助手…</p>}><AiWorkbench seed={assistantSeed} dataset={dataset} confirmedRoles={confirmedRoles} loading={loading || computing} onExecute={executeAi} onBundle={receiveBundle} onEvidence={(id, label) => { openAiEvidence(id, label); }} profiles={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} status={models.status} ready={models.ready} /></Suspense>}</AssistantWindow>
+    <AssistantWindow docked open={assistantOpen} onClose={() => setAssistantOpen(false)}>{(assistantOpen || assistantVisited) && <Suspense fallback={<p role="status">正在加载助手…</p>}><AiWorkbench key={JSON.stringify([dataset?.fingerprint,dataset?.loadedAt])} seed={assistantSeed} dataset={dataset} confirmedRoles={confirmedRoles} loading={loading || computing} onExecute={executeAi} onBundle={receiveBundle} onEvidence={(id, label) => { openAiEvidence(id, label); }} profiles={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} status={models.status} ready={models.ready} /></Suspense>}</AssistantWindow>
     {importFile && <Suspense fallback={<p role="status">正在打开文件…</p>}><ImportDialog key={importFile.name + importFile.lastModified} file={importFile} models={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} onClose={() => setImportFile(null)} onImport={next => { setImportFile(null); if (dataset) setPendingReplace({ kind: 'dataset', dataset: next }); else installDataset(next) }} /></Suspense>}
     {dataset && checkup && rolesOpen && <FieldRoles dataset={dataset} fields={checkup.all} overrides={fieldRoles} onChange={setFieldRoles} onClose={() => setRolesOpen(false)} />}
     {branchDialog && <dialog ref={branchDialogRef} className="workspace-clear-dialog branch-dialog" aria-labelledby="branch-dialog-title" onCancel={event=>{event.preventDefault();setBranchDialog(null)}}>

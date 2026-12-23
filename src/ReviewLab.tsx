@@ -1,7 +1,9 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { formatNumber as fmt, type Dataset } from './data'
 import type { Checkup } from './checkup'
-import Comparison, {headers,values} from './Comparison'
+import Comparison from './Comparison'
+import { comparisonWorkbook } from './table-workbook'
+import { useWorkbookExport } from './useWorkbookExport'
 import { useReview, type ReviewRequest } from './useReview'
 import { useLabels } from './labels'
 import type { useModelProfiles } from './models'
@@ -20,29 +22,15 @@ function Match({data,other,metric,date}:{data:Dataset;other:Dataset;metric:strin
   const [x,setX]=useState(date)
   const [y,setY]=useState(other.headers.includes(date)?date:other.headers[0])
   const [b,setB]=useState(other.headers.includes(metric)?metric:other.headers[1]??other.headers[0])
-  const [error,setError]=useState('')
   const request=useMemo(()=>({kind:'match',args:[data,other,x,y,metric,b]} satisfies ReviewRequest),[data,other,x,y,metric,b])
   const {value:pairs,error:failure}=useReview(request)
-  async function save(){
-    if(!pairs)return
-    try{
-      const excel=await import('xlsx')
-      const book=excel.utils.book_new()
-      const add=(name:string,rows:unknown[][])=>excel.utils.book_append_sheet(book,excel.utils.aoa_to_sheet(rows),name)
-      add('核对结果',[headers,...pairs.map(values)])
-      add('来源',[['文件','数据指纹','键','指标'],[data.title,data.fingerprint,x,metric],[other.title,other.fingerprint,y,b]])
-      for(const [name,ds,key,value] of [['原表',data,x,metric],['核对表',other,y,b]] as const)
-        add(name,[['记录号',key,value],...ds.rows.map((r,i)=>[ds.sourceRecords?.[i]??i+2,r[key],r[value]])])
-      excel.writeFile(book,'数鉴-双表核对.xlsx')
-      setError('')
-    }catch(e){setError(String(e))}
-  }
+  const {save,exporting,exportError}=useWorkbookExport(request)
   return <section>
     <h3>逐项核对 · {other.title}</h3>
     <div className="lab-fields">{picker(data,'原表匹配键',x,setX)}{picker(other,'核对表匹配键',y,setY)}{picker(other,'核对表指标',b,setB)}</div>
     <p>按键原文精确匹配，逐项比较数值。重复键不自动合并。请先核对两表的单位和粒度。</p>
-    {failure?<p role="alert">{failure}</p>:pairs?<Comparison pairs={pairs} save={save}/>:<p>正在按键核对…</p>}
-    {error&&<p role="alert">{error}</p>}
+    {failure?<p role="alert">{failure}</p>:pairs?<Comparison pairs={pairs} exporting={exporting} save={()=>save(()=>comparisonWorkbook(pairs,data,other,x,y,metric,b))}/>:<p>正在按键核对…</p>}
+    {exportError&&<p role="alert">{exportError}</p>}
   </section>
 }
 

@@ -1,3 +1,6 @@
+import {read,utils} from 'xlsx'
+import {writeWorkbook} from '../src/write-workbook'
+import {comparisonWorkbook} from '../src/table-workbook'
 import {expect,it} from 'vitest'
 import {readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
@@ -51,4 +54,27 @@ it('截图仅覆盖前八天时不把其他日期算作数值错误',()=>{
   const changed=reconcile(eight,data,'dteday','dteday','cnt','casual')
   expect(summaryOf(changed)).toMatchObject({same:0,onlyRight:723,different:8,uncertain:0})
   expect(changed[0].delta).toBe(-654)
+})
+
+it('双表工作簿保留完整行与双侧来源，缺行差值留空',()=>{
+  const eight={...data,rows:data.rows.slice(0,8)}
+  const pairs=reconcile(data,eight,'dteday','dteday','cnt','casual')
+  const job=comparisonWorkbook(pairs,data,eight,'dteday','dteday','cnt','casual')
+  const book=read(writeWorkbook(job.sheets),{type:'array'})
+  expect(book.SheetNames).toEqual(['核对结果','来源','原表','核对表'])
+  const sheet=book.Sheets['核对结果']
+  expect(sheet['!ref']).toBe('A1:G732')
+  expect(sheet.G2.v).toBe(-654)
+  expect(sheet.G10).toBeUndefined()
+  expect(book.Sheets['核对表']['!ref']).toBe('A1:D9')
+  expect(book.Sheets['原表'].C2.v).toBe('985')
+})
+
+it('重复键只在摘要折叠，来源表可查全部记录',()=>{
+  const pairs=reconcile(data,data,'season','season','cnt','cnt')
+  const job=comparisonWorkbook(pairs,data,data,'season','season','cnt','cnt')
+  const book=read(writeWorkbook(job.sheets),{type:'array'})
+  expect(book.Sheets['核对结果'].F2.v).toBe('重复键')
+  expect(utils.sheet_to_json(book.Sheets['原表'])).toHaveLength(data.rows.length)
+  expect(utils.sheet_to_json(book.Sheets['核对表'])).toHaveLength(data.rows.length)
 })

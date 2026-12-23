@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
+import { comparisonHeaders as headers, comparisonValues as values } from './table-workbook'
 import { summaryOf, type reconcile } from './reconcile'
 
-type Props={pairs:ReturnType<typeof reconcile>; save:()=>void}
-export default function Comparison({pairs,save}:Props){
+type Props={pairs:ReturnType<typeof reconcile>; save:()=>void; exporting:boolean}
+export default function Comparison({pairs,save,exporting}:Props){
   const stats=useMemo(()=>summaryOf(pairs),[pairs])
   const {same,different,uncertain,onlyLeft,onlyRight,count}=stats
   const [status,setStatus]=useState(different?'数值不同':uncertain?'需确认':'全部')
@@ -23,7 +24,7 @@ export default function Comparison({pairs,save}:Props){
         {Array.from(count,([key,n])=><option key={key} value={key}>{key}（{n}）</option>)}
       </select></label>
       <label>查找键值<input type="search" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}} placeholder="输入日期或编号"/></label>
-      <button className="primary" onClick={save}>导出核对 Excel</button>
+      <button className="primary" disabled={exporting} onClick={save}>{exporting?'正在生成 Excel…':'导出核对 Excel'}</button>
     </div>
     <div className="lab-scroll" key={page+status+query}><table>
       <thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead>
@@ -37,9 +38,3 @@ export default function Comparison({pairs,save}:Props){
     </div>
   </>
 }
-
-export const headers=['键值','原表记录号','原表原文','核对表记录号','核对表原文','核对结论','差值（核对表减原表）']
-export const values=({key,l,r,status,delta}:Props['pairs'][number])=>[key,...[l,r].flatMap(items=>{
-  if(items.length>100)return [items.length+' 条记录','见对应来源工作表']
-  return [items.map(i=>i.row).join('、'),items.map(i=>i.raw??'').join('、')]
-}),status,delta]

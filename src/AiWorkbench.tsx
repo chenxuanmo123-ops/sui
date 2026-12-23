@@ -200,7 +200,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   // Retrieval is local and deterministic: same question + same docs -> same excerpts.
   const references = useMemo(() => retrieveReferences(referenceDocs, referenceQuery(question, requestContext)), [referenceDocs, question, requestContext]);
 
-  useEffect(() => () => { controller.current?.abort(); lookupController.current?.abort(); version.current++; }, []);
+  useEffect(() => () => { controller.current?.abort(); lookupController.current?.abort(); askController.current?.abort(); version.current++; }, []);
   // Public background lookup: only on an explicit click, only the question the
   // user typed, and only Wikipedia. The answer is shown beside the conversation
   // and is never merged into the plan, the facts or the evidence list.
