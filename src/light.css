@@ -439,30 +439,3 @@ dialog, .import-dialog, .model-dialog, .viz-dialog, .command-panel, .export-popo
 .dataset-source-note small { font-size: 10px !important; }
 .quality-overview strong { color: var(--obs-text) !important; }
 .explore-controls > button.primary { justify-self: start; width: auto; min-width: 170px; padding: 0 20px; }
-
-/* 结果页残留的深色层：搜索框外壳、图表切换轨道与分组结果表，浅色下统一回纸面 */
-.main .result-table-search,
-.result-data-details .result-table-search {
-  background: var(--obs-surface) !important;
-  border-color: var(--obs-line-strong) !important;
-  color: var(--obs-faint) !important;
-}
-.main .result-table-search input,
-.result-data-details .result-table-search input {
-  background: transparent !important;
-  border: 0 !important;
-  color: var(--obs-text) !important;
-}
-.main .result-table-search:focus-within,
-.result-data-details .result-table-search:focus-within {
-  border-color: rgba(191,85,34,.55) !important;
-  box-shadow: 0 0 0 2px rgba(191,85,34,.12) !important;
-}
-.bundle-result .segmented {
-  background: var(--obs-surface-2) !important;
-  border-color: var(--obs-line) !important;
-}
-.bundle-table {
-  background: var(--obs-surface) !important;
-  box-shadow: none !important;
-}

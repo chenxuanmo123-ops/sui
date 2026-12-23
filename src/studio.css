@@ -1974,8 +1974,8 @@
 .bundle-result .chart-action-line > span { margin-left: auto; }
 .bundle-result .result-chart-kind { flex: 0 0 auto; margin: 0; }
 .bundle-result .segmented {
-  background: rgba(7, 12, 20, .7);
-  border: 1px solid rgba(148, 197, 255, .2);
+  background: var(--obs-surface-2);
+  border: 1px solid var(--obs-line);
   border-radius: 8px;
 }
 .bundle-result .segmented button { color: var(--obs-muted); }
@@ -2009,8 +2009,8 @@
 .result-data-details .result-table-search,
 .result-data-details .result-table-controls select {
   color: var(--obs-text);
-  background: rgba(7, 12, 20, .78);
-  border: 1px solid rgba(148, 197, 255, .22);
+  background: var(--obs-surface);
+  border: 1px solid var(--obs-line-strong);
   border-radius: 7px;
 }
 .result-data-details .result-table-search {
@@ -2033,12 +2033,12 @@
 }
 .result-data-details .result-table-controls select { min-height: 34px; padding: 4px 28px 4px 9px; }
 .result-data-details .bundle-table {
-  border: 1px solid rgba(148, 197, 255, .14);
+  border: 1px solid var(--obs-line);
   border-radius: 10px;
 }
 .result-data-details .bundle-table table { font-size: 12.5px; }
 .result-data-details .bundle-table th { font-weight: 600; }
-.result-data-details .bundle-table td { border-bottom-color: rgba(148, 197, 255, .1); }
+.result-data-details .bundle-table td { border-bottom-color: var(--obs-line); }
 .result-data-details .bundle-table tr:last-child td { border-bottom: 0; }
 
 @media (max-width: 760px) {
