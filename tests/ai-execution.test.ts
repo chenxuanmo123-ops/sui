@@ -70,6 +70,15 @@ describe('计划任务隔离与证据绑定（真实 SEC 数据和 SQLite，非�
     expect(warnings).toEqual([{ taskId: 'invalid', title: invalid.title, message: expect.stringContaining('组合当前没有匹配') }])
   })
 
+  it('同一字段被要求等于多个不同值时提示改为分组，而不是笼统的筛选无匹配', () => {
+    const both = task('both', '两年现金相加', 'cash_and_cash_equivalents')
+    both.mapping.conditions = [{ field: 'period_label', operator: 'eq', value: 'FY2022' }, { field: 'period_label', operator: 'eq', value: 'FY2023' }]
+    const warnings = inspectPlanFilters(dataset, response([both]).plan)
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0].message).toContain('同时被要求等于多个不同值')
+    expect(warnings[0].message).toContain('分组列')
+  })
+
   it('条件值检查保持精确匹配，范围与日期检查留给 SQL', () => {
     const wrongCase = task('case', '大小写不同', 'Revenue')
     const condition = task('condition', '额外条件错误', 'cash_and_cash_equivalents')

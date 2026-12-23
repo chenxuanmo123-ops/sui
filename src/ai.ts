@@ -251,8 +251,11 @@ export function inspectPlanFilters(dataset: Dataset, plan: Plan): PlanWarning[] 
       const rest = absent.filter(condition => condition.value);
       if (empty.length) parts.push(empty.map(condition => condition.field).join('、') + '：空单元格在载入的数据里按空值（NULL）保存，用 = "" 等值筛选匹配不到任何记录；本任务不会读出空值分布。要统计缺失记录，请改用空值条件（empty），或到「数据处理 → 字段画像」核对缺失统计。');
       if (rest.length) parts.push(rest.map(condition => condition.field + ' = ' + JSON.stringify(condition.value)).join('、') + '：当前数据没有精确匹配记录。请核对原始值后重新规划。');
-    } else if (conditions.length && !dataset.rows.some(row => conditions.every(condition => row[condition.field] === condition.value))) {
-      parts.push('这些等值筛选组合当前没有匹配记录，请核对筛选口径后重新规划。');
+    } else {
+      const conflicting = [...new Set(conditions.map(condition => condition.field))]
+        .filter(field => new Set(conditions.filter(condition => condition.field === field).map(condition => condition.value)).size > 1);
+      if (conflicting.length) parts.push(conflicting.join('、') + ' 同时被要求等于多个不同值：同一字段的等值条件按 AND 组合，只会得到空结果，不会筛选出两个期间或类别。要比较多个期间或类别，请把该字段作为分组列。');
+      else if (conditions.length && !dataset.rows.some(row => conditions.every(condition => row[condition.field] === condition.value))) parts.push('这些等值筛选组合当前没有匹配记录，请核对筛选口径后重新规划。');
     }
     const noEmpty = missing.filter(field => !dataset.rows.some(row => row[field] === null || String(row[field]).trim() === ''));
     if (noEmpty.length) parts.push(noEmpty.join('、') + '：当前数据里这些字段没有空值记录，按空值筛选会得到 0 条。请核对是否问的是另一份数据，或改用按该字段分组查看分布。');
