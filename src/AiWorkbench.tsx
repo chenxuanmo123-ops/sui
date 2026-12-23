@@ -567,6 +567,8 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const p = planned?.plan;
   const starters = dataset ? starterQuestions(dataset) : [];
   const currentQuestion = askedQuestion || question;
+  // The current turn already has its own full plan, results and live review.
+  const earlierTurns = planned && historyRun.current === runKey.current ? history.slice(0,-1) : history;
   return <section className="ai-workbench panel" aria-labelledby="ai-heading" aria-busy={!!busy}>
     <div className="ai-agent-head">
       <div className="ai-agent-title"><BrainCircuit size={18} /><div><h2 id="ai-heading">AI 分析助手</h2><p>{busy === 'plan' ? '正在理解数据与目标…' : busy === 'execute' ? '正在浏览器内执行 SQL…' : busy === 'review' ? '正在复核真实计算结果…' : planned ? '计划可核对 · 数字由 SQL 真实计算' : '数据分析专家 · 提出问题，我来规划与核查'}</p></div></div>
@@ -587,7 +589,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             {dataset && <div className="ai-starters">{starters.map(text => <button type="button" key={text} onClick={() => askNext(text)} disabled={!!busy || !ready}>{text}<ChevronRight size={13} /></button>)}</div>}
             <p className="ai-msg-note">也可以问整份数据的情况，不必先指定字段。</p>
           </article>}
-          {history.map((turn, i) => <div className="ai-turn" key={i}>
+          {earlierTurns.map((turn, i) => <div className="ai-turn" key={i}>
             <div className="ai-msg ai-msg-user"><p>{turn.question}</p></div>
             <div className="ai-msg ai-msg-assistant"><div className="ai-msg-meta"><Bot size={14} />第 {i + 1} 轮 · {turn.goal}</div><ul>{turn.tasks.slice(0, 4).map((title, j) => <li key={j}>{title}</li>)}</ul>{turn.facts.length > 0 && <p className="ai-msg-note">已保留 {turn.facts.length} 条计算摘要，可在“计划与证据”和结果画布中回查。</p>}</div>
           </div>)}

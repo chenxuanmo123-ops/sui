@@ -193,3 +193,11 @@ describe('本地语义检索',()=>{
     }
   })
 })
+
+it('口语问法保留语义最接近的口径，并排除无关问题',()=>{
+  const texts = embeddingTexts([])
+  const similarities = texts.map(text=>text.startsWith('缺失值不是零') ? 0.57 : 0.38)
+  const hits = retrieveReferences([], '表里空着的地方能当成零吗', 4, similarities)
+  expect(hits[0].title).toBe('缺失值不是零')
+  expect(retrieveReferences([], '火星离太阳有多远', 4, texts.map(()=>0.32))).toEqual([])
+})

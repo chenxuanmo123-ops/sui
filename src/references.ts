@@ -35,7 +35,7 @@ const methodDocs: ReferenceDoc[] = KNOWLEDGE_BASE.entries.map((note, index) => {
 })
 
 
-const STOP = new Set(['数据', '分析', '如何', '什么', '怎么', '是否', '可以', '一个', '这个', '哪些', '有多', '地方', '当成', '的地', '的影', '问题', '情况', 'the', 'and', 'for', 'with', 'that', 'this', 'are', 'was', 'from'])
+const STOP = new Set(['数据', '分析', '如何', '什么', '怎么', '是否', '可以', '一个', '这个', '哪些', '有多', '地方', '当成', '能当', '的地', '的影', '问题', '情况', 'the', 'and', 'for', 'with', 'that', 'this', 'are', 'was', 'from'])
 
 export function chunkText(input: string, max: number = REFERENCE_LIMITS.chunk, overlap: number = REFERENCE_LIMITS.overlap): string[] {
   const text = input.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
