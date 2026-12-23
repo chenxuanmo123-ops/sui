@@ -49,7 +49,9 @@ export default function ExploreView({dataset,onAsk,session,onSessionChange,check
      const add=(name:string,rows:unknown[][])=>x.utils.book_append_sheet(book,x.utils.aoa_to_sheet(rows),name)
      add('计算结果',[result.columns,...result.rows])
      add('计算口径',[['文件',dataset.title],['数据指纹',dataset.fingerprint],['SQL',result.sql],['绑定参数',JSON.stringify(result.parameters)]])
-     add('来源记录',[['结果行','记录号'],...result.rowIds.flatMap((ids,i)=>ids.map(id=>[i+2,id]))])
+     add('来源记录',[['结果行','快照记录号','原始记录号','来源位置'],...result.rowIds.flatMap((ids,i)=>ids.map(id=>[
+       i+2,id,dataset.sourceRecords?.[id-2]??(dataset.origin?.locations[id-2]?'':id),dataset.origin?.locations[id-2]??''
+     ]))])
      x.writeFile(book,'数鉴-探索结果.xlsx')
    }catch(e){setError(e instanceof Error?e.message:'Excel 导出未完成，请重试')}
  }

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ArrowLeftRight, Download } from 'lucide-react'
 import { SAMPLE_DATA_SHA256 } from './sampleData'
 import { download } from './data'
@@ -17,9 +17,15 @@ export default function MonthReview({result,dataset,onRows,onFocusMonth}: Props)
   const [error,setError] = useState('')
   const graph = useRef<SVGSVGElement>(null)
   const labels = useLabels()
+  const defaultMedian = wantsMedian(audit,[result.ai?.goal,result.ai?.taskTitle,result.question].join(' '))
+  const defaultPair = defaultMedian ? audit?.medianReversed[0] : audit?.reversed[0]
+  const defaultMonth = (defaultPair?.[1] ?? audit?.months[1])?.label
+  useEffect(()=>{
+    if(defaultMonth)onFocusMonth(defaultMonth)
+  },[defaultMonth,onFocusMonth])
   if (!audit) return null
   const {months,skipped} = audit
-  const median = mode ? mode==='median' : wantsMedian(audit,[result.ai?.goal,result.ai?.taskTitle,result.question].join(' '))
+  const median = mode ? mode==='median' : defaultMedian
   const flips = median ? audit.medianReversed : audit.reversed
   const keys = median ? ['daily','median'] as const : ['total','daily'] as const
   const captions = median ? ['日均','每日中位数'] : ['月总量','日均']
