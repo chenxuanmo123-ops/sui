@@ -12,3 +12,5 @@ docs/real-demo/day.csv -text
 # Bundled copy shipped with the app; same rule, the digest is checked at load.
 public/demo/*.csv -text
 *.png -text
+src/embedding/*.onnx -text
+src/embedding/vocab.txt -text

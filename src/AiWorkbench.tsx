@@ -9,7 +9,8 @@ import type { ReferenceDoc, ReferenceExcerpt } from './references';
 import { aggregateNames } from './data';
 import type { Analysis, Dataset, Mapping } from './data';
 import { modelRequest } from './models';
-import RequestProgress from './RequestProgress';
+import type { AnalysisEvent } from './analysis-stream';
+import { createSearch } from './embedding/search';
 import type { AnalysisBundle } from './AnalysisResults';
 import type { ModelProfile } from './models';
 import { scopeContext, validateScope } from './follow-up';
@@ -160,6 +161,19 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const askController = useRef<AbortController | null>(null);
   const [optionsOpen,setOptionsOpen] = useState(false);
   const [inspectFields,setInspectFields]=useState(false);
+  const [vectors,setVectors]=useState(true);
+  const [retrieval,setRetrieval]=useState('');
+  const [live,setLive]=useState<AnalysisEvent[]>([]);
+  function progress(current:number) {
+    return (event:AnalysisEvent) => {
+      if(current !== version.current || controller.current?.signal.aborted) return;
+      setLive(previous => {
+        if(event.kind==='reset') return [...previous.filter(item=>item.kind==='tool'),event];
+        if(event.kind==='finding'||event.kind==='tool') return [...previous,event];
+        return [...previous.filter(item=>item.kind!==event.kind && item.kind!=='reset'),event];
+      });
+    };
+  }
   const [allowTools, setAllowTools] = useState(false);
   const [referenceDocs, setReferenceDocs] = useState<ReferenceDoc[]>([]);
   const [referenceError, setReferenceError] = useState('');
@@ -193,12 +207,28 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const [autoAsk, setAutoAsk] = useState<{ question: string; nonce: number } | null>(null);
   const controller = useRef<AbortController | null>(null);
   const version = useRef(0);
-  const inputKey = JSON.stringify({ goal, context, scope, samples, categories, inspectFields, allowTools, providerId, revision: selected?.revision, hash: dataset?.fingerprint, loadedAt: dataset?.loadedAt, references: referenceKey(referenceDocs), roles: confirmedRoles ?? {} });
+  const inputKey = JSON.stringify({ goal, context, scope, samples, categories, inspectFields, vectors, allowTools, providerId, revision: selected?.revision, hash: dataset?.fingerprint, loadedAt: dataset?.loadedAt, references: referenceKey(referenceDocs), roles: confirmedRoles ?? {} });
   const inputRef = useRef(inputKey); inputRef.current = inputKey;
   const stale = Boolean(planned && inputKey !== plannedInput);
   const filterWarnings = useMemo(() => dataset && planned && !stale ? inspectPlanFilters(dataset, planned.plan) : [], [dataset, planned, stale]);
   // Retrieval is local and deterministic: same question + same docs -> same excerpts.
-  const references = useMemo(() => retrieveReferences(referenceDocs, referenceQuery(question, requestContext)), [referenceDocs, question, requestContext]);
+  const semantic = useMemo(()=>createSearch(), [dataset?.loadedAt]);
+  useEffect(()=>()=>semantic.dispose(),[semantic]);
+  const query = referenceQuery(question, requestContext);
+  const [previewOpen,setPreviewOpen]=useState(false);
+  const [preview,setPreview]=useState<{query:string;docs:ReferenceDoc[];hits:ReferenceExcerpt[];count:number}>();
+  const match = vectors && preview?.query===query && preview.docs===referenceDocs ? preview : undefined;
+  const references = useMemo(()=>match?.hits ?? retrieveReferences(referenceDocs,query),[match,referenceDocs,query]);
+  useEffect(()=>{
+    if(!vectors || !previewOpen || busy || match) return;
+    const c=new AbortController();
+    const timer=setTimeout(()=>{
+      void semantic.search(referenceDocs,query,c.signal).then(result=>{
+        if(!c.signal.aborted) setPreview({...result,query,docs:referenceDocs});
+      }).catch(()=>{ /* Preview cancelled by editing or submitting the question. */ });
+    },450);
+    return ()=>{clearTimeout(timer);c.abort();};
+  },[semantic,referenceDocs,query,previewOpen,busy,vectors,match]);
 
   useEffect(() => () => { controller.current?.abort(); lookupController.current?.abort(); askController.current?.abort(); version.current++; }, []);
   // Public background lookup: only on an explicit click, only the question the
@@ -341,13 +371,25 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     setTaskProgress({}); setResumePending(false); setStopping(false);
     askController.current?.abort(); setAskBusy(false);
     controller.current?.abort(); const c = new AbortController(); controller.current = c;
+    setRetrieval(''); setOptionsOpen(false); setView('chat'); setLive([{kind:'phase',text:vectors?'正在本机匹配语义和关键词':'正在匹配关键词'}]);
     setBusy('plan'); setError(''); setReview(null); setReviewReferences([]); setFacts([]); setRunIds([]); setRunTaskIds([]); setExecutionFailures([]); setRunResults([]); setHasExecuted(false); setRepairRounds(0); setPendingTaskIds(null); setRepairChanges([]); setPlanned(null); setConfirmed(false);
     const roleCount = Object.keys(confirmedRoles ?? {}).length;
-    setEvents(['已读取本次数据的字段与质量统计。', ...(roleCount ? [`已应用 ${roleCount} 项你确认的字段类型纠正。`] : []), '已向所选模型发送分析目标和上下文，等待分析计划。']);
+    setEvents(['已读取本次数据的字段与质量统计。', ...(roleCount ? [`已应用 ${roleCount} 项你确认的字段类型纠正。`] : [])]);
     try {
       if (scope) validateScope(dataset, scope);
       if(requestContext.length>5000) throw new Error('背景与追问范围合计超过 5000 字，请缩短业务背景后重新规划。');
-      const response = await aiRequest<PlanResponse>('plan', { ...providerBody, question: asked, context: requestContext, inspectFields, allowTools, includeSamples: samples, includeCategories: categories, dataset: datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels), ...(references.length ? { references } : {}), ...(history.length ? { history } : {}) }, c.signal);
+      const target = referenceQuery(asked,requestContext);
+      const selection = target===query && match ? match : vectors
+        ? await semantic.search(referenceDocs,target,c.signal)
+        : { hits:retrieveReferences(referenceDocs,target), count:0 };
+      if (c.signal.aborted || current !== version.current || key !== inputRef.current) return;
+      const excerpts=selection.hits;
+      const mode=selection.count ? '本地 BGE + BM25 · 检索 '+selection.count+' 段' : vectors ? '向量检索未完成，已回退到关键词检索' : '关键词检索';
+      const notice=mode+' · 选用 '+excerpts.length+' 段';
+      setRetrieval(notice);
+      setEvents(events=>[...events,notice,'正在向模型请求分析计划。']);
+      progress(current)({kind:'phase',text:'正在请求分析计划'});
+      const response = await aiRequest<PlanResponse>('plan', { ...providerBody, question: asked, context: requestContext, inspectFields, allowTools, includeSamples: samples, includeCategories: categories, dataset: datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels), ...(excerpts.length ? { references:excerpts } : {}), ...(history.length ? { history } : {}) }, c.signal, progress(current));
       if (current !== version.current || key !== inputRef.current) return;
       setPlanned({ ...response, scope }); setPlannedInput(key);
       setOptionsOpen(false); setView(response.plan.tasks.length ? 'analysis' : 'chat');
@@ -359,11 +401,11 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     if (!planned || !dataset || stale || busy || !executionFailures.length || pendingTaskIds || repairRounds >= 2) return;
     const current = ++version.current, key = inputKey, attempt = repairRounds + 1;
     const c = new AbortController(); controller.current?.abort(); controller.current = c;
-    setBusy('repair'); setError(''); setRepairRounds(attempt); setConfirmed(false);
+    setLive([]); setView('chat'); setBusy('repair'); setError(''); setRepairRounds(attempt); setConfirmed(false);
     setEvents(events => [...events, '修正第 ' + attempt + ' 轮：发送失败任务口径和真实错误，成功任务不重复计算。']);
     try {
-      const sentReferences = planned.references ?? references;
-      const response = await aiRequest<PlanResponse>('repair-plan', { ...providerBody, question: askedQuestion || question, context: requestContext, includeSamples: samples, includeCategories: categories, dataset: datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels), ...(sentReferences.length ? { references: sentReferences } : {}), previous: { plan: planned.plan, datasetHash: planned.datasetHash }, failures: executionFailures, attempt }, c.signal);
+      const sentReferences = planned.references ?? [];
+      const response = await aiRequest<PlanResponse>('repair-plan', { ...providerBody, question: askedQuestion || question, context: requestContext, includeSamples: samples, includeCategories: categories, dataset: datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels), ...(sentReferences.length ? { references: sentReferences } : {}), previous: { plan: planned.plan, datasetHash: planned.datasetHash }, failures: executionFailures, attempt }, c.signal, progress(current));
       if (current !== version.current || key !== inputRef.current) return;
       const merged = mergeRepairPlan(planned, response, executionFailures);
       setRepairChanges(response.plan.tasks.map(task => ({ title: task.title, before: describeTask(planned.plan.tasks.find(t => t.id === task.id)!), after: describeTask(task) })));
@@ -434,13 +476,13 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     await reviewResults(planned, calculated, current, key, c, completed, executionFailuresForReview);
   }
   async function reviewResults(response: PlanResponse, computed: Fact[], current: number, key: string, c: AbortController, results = runResults, failures = executionFailures) {
-    setBusy('review');
+    setLive([]); setView('chat'); setBusy('review');
     try {
-      const initial = response.references ?? references;
+      const initial = response.references ?? [];
       const sentReferences = reviewReferencesFor(initial, computed, results);
       const added = sentReferences.slice(initial.length);
       if (added.length) setEvents(events => [...events, '根据本地结果补查方法：' + added.map(ref => ref.title).join('、') + '。不追加上传文件内容。']);
-      const result = await aiRequest<ReviewResponse>('review', { ...providerBody, question: askedQuestion || question, context: requestContext, plan: planForReview(response.plan), facts: computed, ...(sentReferences.length ? { references: sentReferences } : {}) }, c.signal);
+      const result = await aiRequest<ReviewResponse>('review', { ...providerBody, question: askedQuestion || question, context: requestContext, plan: planForReview(response.plan), facts: computed, ...(sentReferences.length ? { references: sentReferences } : {}) }, c.signal, progress(current));
       if (current !== version.current || key !== inputRef.current) return;
       onBundle?.({id:runKey.current,response,results,facts:computed,review:result.review,failures});
       setReview(result.review); setReviewReferences(result.references ?? []); setView('chat');
@@ -532,7 +574,6 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       </div>
       <button className="icon-button ai-settings-trigger" type="button" onClick={onConfigure} aria-label="配置分析模型" title="模型连接与设置"><Settings2 size={17} /></button>
     </div>
-    <RequestProgress active={!!busy && busy !== 'execute'} label={busy === 'review' ? '正在等待 AI 解读真实计算结果' : busy === 'repair' ? '正在依据真实错误修正失败任务' : '正在等待 AI 分析计划'} />
     {error && <div className="ai-error" role="alert"><p>{error}</p>{!busy && !planned && ready && dataset && <button className="secondary" type="button" onClick={() => void plan()}>重新生成分析计划</button>}</div>}
     {stale && <p className="ai-warning" role="status">目标、背景、模型或数据已变化。下方是旧计划，请重新规划后再执行。</p>}
     <div className="ai-agent-body">
@@ -555,10 +596,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
               and say what is actually pending — the plan, nothing computed yet. */}
           {busy === 'plan' && !planned && <div className="ai-turn">
             <div className="ai-msg ai-msg-user"><p>{askedQuestion || question}</p></div>
-            <div className="ai-msg ai-msg-assistant">
-              <div className="ai-msg-meta"><Bot size={14} />分析计划 · 正在生成</div>
-              <p>正在拆成可执行的任务，这一步还没有执行任何计算。</p>
-            </div>
+
           </div>}
           {planned && <div className="ai-turn">
             <div className="ai-msg ai-msg-user"><p>{currentQuestion}</p></div>
@@ -567,6 +605,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
               <p>{p!.tasks.length ? '我把问题拆成了可执行的任务。先核对口径，再确认计算。' : (p!.knowledge?.length ?? 0) > 0 ? '问题里有一部分无法用当前数据计算，我先给出通用知识说明，并列出需要补充的口径。' : '这份数据还不足以安全执行，需要你先补充下面的口径。'}</p>
               {p!.tasks.length > 0 && <ul>{p!.tasks.slice(0, 4).map(task => <li key={task.id}>{task.title}</li>)}</ul>}
               {(p!.knowledge?.length ?? 0) > 0 && <KnowledgeBlock items={p!.knowledge!} />}
+              {retrieval && <p className="ai-msg-note">{retrieval}</p>}
               {planned.tools?.length ? <p className="ai-msg-note">规划前调用工具查询：{planned.tools.map(t => t.term + (t.error ? '（查询失败，未使用外部内容）' : t.source==='字段概览' ? '（'+t.title+'）' : t.source ? '（' + t.source + '）' : '')).join('、')}。{planned.tools.some(t => !t.error) ? '字段摘要只辅助规划，公开百科只作背景。' : '本次没有获得外部资料，未影响计算与证据。'}</p> : null}{planned.toolNote ? <p className="ai-msg-note">{planned.toolNote}</p> : null}{p!.questions.length > 0 && <p className="ai-msg-note">{p!.questions.length} 个口径问题待核对，不会阻止已列出的安全任务；补充背景后可以重新规划。</p>}
               <div className="ai-msg-actions"><button type="button" className="secondary" onClick={() => setView('analysis')}>查看计划与口径<ChevronRight size={14} /></button>{p!.tasks.length > 0 && <button type="button" className="primary" onClick={() => setView('analysis')}>去确认计算<ChevronRight size={14} /></button>}</div>
             </div>
@@ -602,6 +641,13 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
                 : <p className="ai-msg-note">没有找到匹配条目，可以换一个更具体的术语。</p>}
             </>}
             <button className="text-button" type="button" onClick={() => { setLookup(null); setLookupError(''); }}>关闭资料卡</button>
+          </article>}
+          {!!busy && busy!=='execute' && <article className="ai-msg ai-msg-assistant analysis-live" aria-busy="true">
+            <div className="ai-msg-meta"><LoaderCircle size={14} className="spin"/>{busy==='review'?'解读预览 · 正在核对证据':busy==='repair'?'修正草稿 · 尚未执行':'计划草稿 · 尚未执行'}</div>
+            {busy==='plan' && retrieval && <p className="ai-msg-note">{retrieval}</p>}
+            {live.map((item,i)=>item.kind==='finding' ? <p key={i}>{item.text} <small>证据 {item.ids.join('、')}</small></p> :
+              item.kind==='draft' ? <p key={i}>{item.text}<span className="stream-caret" aria-hidden="true" /></p> :
+              <p key={i} className="ai-msg-note">{item.text}</p>)}
           </article>}
           {renderReview()}
         </div>
@@ -640,7 +686,8 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             <div id="chat-options" hidden={!optionsOpen}>
               {profiles.length > 0 && <div className="ai-connection"><span className="service-state">{status}</span><label>当前模型<select aria-label="分析模型" value={providerId} onChange={e => onSelect(e.target.value)} disabled={!!busy}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}</select></label>{selected?.source === 'browser' && !ready && <button type="button" className="text-button" onClick={onConfigure}>补填 API Key 后开始分析</button>}</div>}
               <div className="chat-tools">
-                <label className="ai-check"><input type="checkbox" checked={inspectFields} onChange={e=>setInspectFields(e.target.checked)} disabled={!!busy}/>规划前用工具核对字段摘要</label>
+                <label className="ai-check"><input type="checkbox" checked={inspectFields} onChange={e=>setInspectFields(e.target.checked)} disabled={!!busy}/>规划前用工具核对字段摘要与统计口径（最多三轮）</label>
+                <label className="ai-check"><input type="checkbox" checked={vectors} disabled={!!busy} onChange={e=>setVectors(e.target.checked)}/>本地语义检索（首次加载模型约 24 MB）</label>
                 <label className="ai-check ai-tool-check"><input type="checkbox" checked={allowTools} onChange={e => setAllowTools(e.target.checked)} disabled={!!busy} />允许联网查术语，仅作背景参考</label>
                 <button className="secondary ai-lookup" type="button" onClick={() => void runLookup()} disabled={!goal.trim() || lookupBusy || !!busy} title="用输入框里的问题联网查询维基百科，只作术语与口径的背景参考，不参与计算">{lookupBusy ? <LoaderCircle className="spin" size={15} /> : <Globe size={15} />}{lookupBusy ? '正在联网查询…' : '联网查术语'}</button>
               </div>
@@ -649,15 +696,16 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
               <label htmlFor="business-context">业务背景与字段口径</label><textarea id="business-context" disabled={!!busy} rows={3} maxLength={Math.max(0, 5000 - (scope ? scopeContext(scope).length + 2 : 0))} value={context} onChange={e => { setContext(e.target.value); setConfirmed(false); }} placeholder="知道的话再补充：每行代表什么、指标单位、统计范围。不确定可以留空，AI 仅在影响计算时询问。" />
               <label className="ai-check"><input type="checkbox" checked={samples} disabled={!!busy} onChange={e => { setSamples(e.target.checked); setConfirmed(false); }} />附带每列最多三个原始值样本（请先检查隐私；仅示例，不代表整体）</label>
               <label className="ai-check"><input type="checkbox" checked={categories} disabled={!!busy} onChange={e => { setCategories(e.target.checked); setConfirmed(false); }} />授权发送低基数文本列的类别字典，帮助 AI 精确筛选（最多十二列，每列十六个值；请先检查隐私）</label><small>类别字典与样本分别授权。超出数量或长度的整列不发送；字典无频次，不代表分布。</small>
-              <details className="ai-references"><summary><BookOpen size={14} />参考资料与本地检索{references.length > 0 && <span className="ai-reference-count">{references.length} 条匹配</span>}</summary>
-                <div className="ai-reference-intro"><p>可上传 PDF、TXT 或 Markdown 作为口径与背景。文件留在浏览器，只在提问时发送下方检索到的摘录（最多四段，合计不超过 6000 字）；摘录只是资料，不是计算结果或证据。资料只保留在当前页面，刷新或更换数据后清空。</p>
+              <details className="ai-references" onToggle={e=>setPreviewOpen(e.currentTarget.open)}><summary><BookOpen size={14} />参考资料与本地检索{references.length > 0 && <span className="ai-reference-count">{references.length} 条匹配</span>}</summary>
+                <div className="ai-reference-intro"><p>可上传 PDF、TXT 或 Markdown 作为口径与背景。文件留在浏览器，只在提问时发送匹配的摘录（最多四段，合计不超过 6000 字）；摘录只是资料，不是计算结果或证据。资料只保留在当前页面，刷新或更换数据后清空。</p>
                   <div className="ai-reference-add"><input ref={referenceInput} type="file" multiple accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown" aria-label="上传参考资料" disabled={!!busy || referenceBusy} onChange={event => void addReferences(event.target.files)} /><span role="status">{referenceBusy ? '正在读取…' : '已添加 ' + referenceDocs.length + ' / ' + REFERENCE_LIMITS.files + ' 份'}</span></div>
                   {referenceError && <p className="ai-reference-error" role="alert">{referenceError}</p>}
                   {referenceDocs.length > 0 && <ul className="ai-reference-docs">{referenceDocs.map(doc => <li key={doc.id}><FileText size={14} /><span>{doc.name}<small>{doc.chunks.length} 段 · {doc.chars.toLocaleString()} 字符</small></span><button type="button" className="icon-button" aria-label={'移除参考资料 ' + doc.name} onClick={() => removeReference(doc.id)} disabled={!!busy}><X size={14} /></button></li>)}</ul>}
                 </div>
-                <div className="ai-reference-hits" aria-live="polite"><strong>与当前问题相关的摘录</strong><small className="ai-reference-kb">内置知识库 v{KNOWLEDGE_BASE.version} · {KNOWLEDGE_BASE.entries.length} 条规范与口径提示，按问题检索，只发送命中的片段</small>
+                <div className="ai-reference-hits" aria-live="polite"><strong>与当前问题相关的摘录</strong>
+                  {vectors && <small>{!match?'正在本地匹配语义，摘录可能变化':match.count?'已结合本地语义检索':'语义检索未完成，使用关键词匹配'}</small>}<small className="ai-reference-kb">内置知识库 v{KNOWLEDGE_BASE.version} · {KNOWLEDGE_BASE.entries.length} 条规范与口径提示，按问题检索，只发送命中的片段</small>
                   {references.length ? references.map(ref => <article key={ref.id}><div><span className="tag">{ref.source === 'file' ? '上传资料' : '内置知识库'}</span><b>{ref.title}</b>{ref.page ? <small>第 {ref.page} 页</small> : null}<code>{ref.id}</code></div><p>{ref.text.length > 260 ? ref.text.slice(0, 260) + '…' : ref.text}</p></article>) : <p className="ai-reference-empty">当前问题没有匹配到上传资料或内置知识库条目，不会额外发送参考资料。</p>}
-                  {references.length > 0 && <p className="ai-reference-note">检索在浏览器本地完成。上方摘录会随“分析计划”和“结果解读”发送给当前模型；模型引用时必须使用已有编号，且不能把资料当作计算证据。</p>}
+                  {references.length > 0 && <p className="ai-reference-note">检索在浏览器本地完成。{vectors && !match ? "当前为关键词预览，提交时将按语义重新筛选摘录并发送给模型。" : "匹配摘录会随计划和解读发送给模型。"}模型引用时必须使用已有编号，且不能把资料当作计算证据。</p>}
                 </div>
               </details>
               </details>
@@ -675,6 +723,9 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
           {resumePending && !busy && <p>还有 {pendingTaskIds?.length} 项未完成。核对计划并确认后，仅继续这些任务。</p>}
         </div>}
         {p && <div className="ai-plan"><div className="ai-plan-title"><h3>{p.questions.length && p.tasks.length ? '先看可执行结果，并确认这些口径' : p.tasks.length ? '请确认分析方向与口径' : (p.knowledge?.length ?? 0) > 0 ? '通用知识回答与数据边界' : '先补齐这些信息'}</h3><small>{planned.providerName} · {planned.model}</small></div><dl className="ai-understanding"><div><dt>决策问题</dt><dd>{p.goal}</dd></div><div><dt>适用场景</dt><dd>{p.scene}</dd></div><div><dt>数据粒度</dt><dd>{p.grain}</dd></div></dl>
+          {retrieval && <p className="ai-msg-note">{retrieval}</p>}
+          {!!planned.tools?.length && <details className="ai-reference-sent"><summary>查看规划前的 {planned.tools.length} 次核查</summary><ol>{planned.tools.map((t,i)=><li key={i}>{t.round && '第 '+t.round+' 轮 · '}{t.term} · {t.error||t.title}</li>)}</ol></details>}
+          {planned.toolNote && <p className="ai-msg-note">{planned.toolNote}</p>}
           {(p.knowledge?.length ?? 0) > 0 && <KnowledgeBlock items={p.knowledge!} />}
           <details><summary>字段理解与假设（需要核对）</summary><ul>{p.fieldRoles.map(f => <li key={f.field}><strong>{labels.field(f.field)}</strong><code>{f.field}</code>：{f.meaning}（{f.role}）</li>)}{p.assumptions.map((a, i) => <li key={'a' + i}>{a}</li>)}</ul></details>
           {(p.hypotheses ?? []).length > 0 && <div className="ai-hypotheses"><h4>候选解释（待真实结果验证）</h4><ol>{(p.hypotheses ?? []).map(h => <li key={h.id}><strong>{h.statement}</strong><span>验证任务：{h.testTaskIds.map(id => p.tasks.find(task => task.id === id)?.title || id).join('、')}</span></li>)}</ol><p>候选解释不是结论。系统只比较绑定任务的真实计算结果，不能仅凭相关变化证明原因。</p></div>}

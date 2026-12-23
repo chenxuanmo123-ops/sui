@@ -1,3 +1,4 @@
+import { readAnalysisStream, type AnalysisEvent } from './analysis-stream';
 import { auditMonths, wantsMedian } from './monthly-audit';
 import { analyze, profileDataset, formatNumber } from './data';
 import type { Dataset, Mapping, Analysis, AnalysisScope } from './data';
@@ -34,7 +35,7 @@ export type TaskProgress = { taskId: string; title: string; index: number; total
 export type ExecutionOptions = { signal?: AbortSignal; onProgress?: (event: TaskProgress) => void };
 export type ExploreExecution = { taskId: string; title: string; result: ExploreResult };
 export type PlanExecution = { results: Analysis[]; explores: ExploreExecution[]; failures: { taskId: string; title: string; error: string }[]; cancelled?: boolean; pendingTaskIds?: string[] };
-export type PlanResponse = { scope?: AnalysisScope; plan: Plan; datasetHash: string; model: string; providerName: string; generatedAt: string; references?: ReferenceExcerpt[]; tools?: { term: string; title: string; source: string; url: string; error?: string }[]; toolNote?: string };
+export type PlanResponse = { scope?: AnalysisScope; plan: Plan; datasetHash: string; model: string; providerName: string; generatedAt: string; references?: ReferenceExcerpt[]; tools?: { round?: number; term: string; title: string; source: string; url: string; error?: string }[]; toolNote?: string };
 export type Fact = { roles?: string[]; comparison?: 'median' | 'total'; pairedWith?: string; id: string; text: string; taskId: string; analysisId: number; label?: string };
 /** A completed turn sent back for continuity. It carries no raw rows and is
  * explicitly not evidence for later plans; every new number is recomputed. */
@@ -83,10 +84,11 @@ export function datasetContext(dataset: Dataset, samples: boolean, categories = 
     return { field: p.key, ...(label && label !== p.key ? { label } : {}), typeCandidate: p.kind, missing: p.missing, nonempty: p.nonempty, numeric: p.numeric, ...(samples ? { examples: values } : {}), ...(categoryValues ? { categoryValues, categoryValuesComplete: true } : {}), ...(confirmedRole ? { confirmedRole } : {}) };
   }) };
 }
-export async function aiRequest<T>(path: string, body: unknown, signal: AbortSignal): Promise<T> {
+export async function aiRequest<T>(path: string, body: unknown, signal: AbortSignal, progress?: (event: AnalysisEvent) => void): Promise<T> {
   let response: Response;
   try {
-    response = await fetch('/api/ai/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(195000)]) });
+    response = await fetch('/api/ai/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(progress ? { ...(body as object), stream:true } : body), signal: AbortSignal.any([signal, AbortSignal.timeout(195000)]) });
+    if (progress && response.ok && response.headers.get('content-type')?.includes('text/event-stream')) return await readAnalysisStream<T>(response, progress);
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'AI 服务请求失败（HTTP ' + response.status + '）');
     return result as T;
@@ -319,7 +321,7 @@ export function mergeRepairPlan(previous: PlanResponse, repaired: PlanResponse, 
   const previousIds = new Set(previous.plan.tasks.map(task => task.id));
   const tasks = new Map(repaired.plan.tasks.map(task => [task.id, task]));
   if (!failed.size || failed.size !== failures.length || [...failed].some(id => !previousIds.has(id)) || tasks.size !== failed.size || tasks.size !== repaired.plan.tasks.length || [...tasks.keys()].some(id => !failed.has(id))) throw new Error('修正计划必须逐一对应失败任务，不能替换成功任务或新增任务。');
-  return { ...repaired, scope: previous.scope, plan: { ...previous.plan, questions: repaired.plan.questions, assumptions: [...new Set([...previous.plan.assumptions, ...repaired.plan.assumptions])], limitations: [...new Set([...previous.plan.limitations, ...repaired.plan.limitations])], tasks: previous.plan.tasks.map(task => tasks.get(task.id) ?? task) } };
+  return { ...repaired, tools: previous.tools, toolNote: previous.toolNote, scope: previous.scope, plan: { ...previous.plan, questions: repaired.plan.questions, assumptions: [...new Set([...previous.plan.assumptions, ...repaired.plan.assumptions])], limitations: [...new Set([...previous.plan.limitations, ...repaired.plan.limitations])], tasks: previous.plan.tasks.map(task => tasks.get(task.id) ?? task) } };
 }
 export function mergeExecution(previous: Analysis[], current: PlanExecution, plan: PlanResponse): Analysis[] {
   const allowed = new Map(plan.plan.tasks.map(task => [task.id, task]));

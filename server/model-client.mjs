@@ -83,9 +83,7 @@ export async function requestModel(provider, { signal, action = 'chat', body, ti
     signal.removeEventListener('abort', forward);
   }
 }
-// Same transport as requestModel, but consumes the provider's SSE stream and
-// hands each text delta to the caller. Used for the plain-text concept answer;
-// structured calls stay non-streaming so their JSON is validated as a whole.
+// Stream text deltas only. Structured output is validated after completion.
 export async function requestModelStream(provider, { signal, body, timeoutMs = MODEL_TIMEOUT_MS, onText }) {
   const controller = new AbortController();
   let timedOut = false;
@@ -105,8 +103,9 @@ export async function requestModelStream(provider, { signal, body, timeoutMs = M
     }
     if (!response.ok) {
       await response.body?.cancel();
-      throw new Error('模型服务 HTTP ' + response.status + '：' + (explanations[response.status] || '请求失败，请检查服务商状态') + '。');
+      throw Object.assign(new Error('模型服务 HTTP ' + response.status + '：' + (explanations[response.status] || '请求失败，请检查服务商状态') + '。'), { status:response.status });
     }
+    const json = response.headers.get('content-type')?.includes('application/json');
     const reader = response.body?.getReader();
     if (!reader) throw new Error('模型服务返回空响应。');
     const decoder = new TextDecoder();
@@ -114,10 +113,18 @@ export async function requestModelStream(provider, { signal, body, timeoutMs = M
     try {
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
+        size += value?.byteLength ?? 0;
         if (size > 1000000) { await reader.cancel(); throw new Error('模型响应过大，已拒绝。'); }
-        buffer += decoder.decode(value, { stream: true });
+        buffer += decoder.decode(value, { stream: !done });
+        if (json) {
+          if (!done) continue;
+          let result;
+          try { result = JSON.parse(buffer); } catch { throw new ModelContentError('模型响应格式异常。'); }
+          text = completionContent(result);
+          onText?.(text);
+          break;
+        }
+        if (done) buffer += '\n';
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
         for (const raw of lines) {
@@ -127,10 +134,12 @@ export async function requestModelStream(provider, { signal, body, timeoutMs = M
           if (!data || data === '[DONE]') continue;
           let event;
           try { event = JSON.parse(data); } catch { continue; }
-          if (event?.error) throw new Error(event.error.message || '模型服务在流式响应中报告了错误。');
+          if (event?.error) throw new Error('模型服务在流式响应中报告了错误。');
+          if (['length','content_filter'].includes(event?.choices?.[0]?.finish_reason)) completionContent(event);
           const delta = event?.choices?.[0]?.delta?.content;
           if (typeof delta === 'string' && delta) { text += delta; onText?.(delta); }
         }
+        if (done) break;
       }
     } finally { reader.releaseLock(); }
     if (!text.trim()) throw new ModelContentError('AI 没有返回内容。');

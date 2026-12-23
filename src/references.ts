@@ -100,7 +100,11 @@ export function conceptSimilarity(a:number[],b:number[]){
   return norm ? a.reduce((s,n,i)=>s+n*b[i],0)/norm : 0
 }
 
-export function retrieveReferences(files: ReferenceDoc[], query: string, limit = REFERENCE_LIMITS.retrieved): ReferenceExcerpt[] {
+export function embeddingTexts(files:ReferenceDoc[]){
+  return [...methodDocs,...files].flatMap(doc=>doc.chunks.map(chunk=>doc.name+'\n'+chunk.text))
+}
+
+export function retrieveReferences(files: ReferenceDoc[], query: string, limit = REFERENCE_LIMITS.retrieved, similarities?:number[]): ReferenceExcerpt[] {
   const terms = [...new Set(referenceTokens(query).filter(token => !STOP.has(token)))]
   if (!terms.length) return []
   const docs = [...methodDocs, ...files]
@@ -126,12 +130,15 @@ export function retrieveReferences(files: ReferenceDoc[], query: string, limit =
       score += idf * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * lengths[index] / average))
     }
     // A paragraph that contains the whole phrase, or most of the query terms,
-    // is more likely to be the one the reader meant. Still lexical matching —
-    // no embeddings and no claim of semantic recall.
+    // is more likely to be the one the reader meant.
     const matched = terms.reduce((n, term) => n + (frequencies[index].has(term) ? 1 : 0), 0)
     score *= 0.85 + 0.3 * (matched / terms.length)
     if (query.trim().length >= 2 && entry.chunk.text.toLowerCase().includes(query.replace(/\s+/g, ' ').trim().toLowerCase())) score += 1.4
     if(intent.includes(1)) score+=1.65*conceptSimilarity(intent,vector(entry.doc.name+' '+entry.chunk.text))
+    // Combine a bounded cosine bonus with the lexical score. A strong semantic
+    // match can independently recall a paraphrase with no shared keywords.
+    const cosine=similarities?.[index]
+    if(cosine!==undefined&&Number.isFinite(cosine))score+=Math.max(0,Math.min(1,cosine)-0.47)*8
     return { ...entry, score }
   }).filter(entry => entry.score >= 1.1).sort((a, b) => b.score - a.score)
   const picked: typeof scored = []
