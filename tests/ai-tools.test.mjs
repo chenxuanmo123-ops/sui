@@ -114,6 +114,9 @@ test('连续核查使用上轮结果，未授权的网络工具不可用，重�
       const name = first ? 'inspect_field' : 'audit_mapping';
       const args = first ? {field:'year'} : {group:'year',metric:'value',aggregate:'sum'};
       const tool_calls = [{id:'step'+calls.length,type:'function',function:{name,arguments:JSON.stringify(args)}}];
+      if(first) for(const field of ['value','country','other']){
+        tool_calls.push({id:'extra-'+field,type:'function',function:{name,arguments:JSON.stringify({field})}});
+      }
       res.end(JSON.stringify({choices:[{message:{tool_calls}}]}));
     } else res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(plan)}}]}));
   });
@@ -129,12 +132,15 @@ test('连续核查使用上轮结果，未授权的网络工具不可用，重�
     const events = (await new Response(result.payload).text()).trim().split('\n\n').map(line=>JSON.parse(line.slice(6)));
     assert.equal(events.at(-1).kind,'done');
     assert.equal(events.at(-1).result.plan.goal,plan.goal);
-    assert.deepEqual(events.filter(e=>e.kind==='tool').map(e=>e.text.slice(0,5)),['第 1 轮','第 2 轮']);
+    assert.deepEqual(events.filter(e=>e.kind==='tool').map(e=>e.text.slice(0,5)),['第 1 轮','第 1 轮','第 2 轮']);
     assert.ok(events.some(e=>e.kind==='draft' && e.text===plan.goal));
     assert.equal(calls.length,4);
     assert.equal(network,0);
     assert.ok(calls[0].tools.every(t=>t.function.name!=='lookup_term'));
-    assert.equal(JSON.parse(calls[1].messages.at(-1).content).field,'year');
+    const replies=calls[1].messages.filter(m=>m.role==='tool').map(m=>JSON.parse(m.content));
+    assert.equal(replies.length,4);
+    assert.deepEqual(replies.slice(0,2).map(r=>r.field),['year','value']);
+    assert.ok(replies.slice(2).every(r=>r.error));
     assert.equal(JSON.parse(calls[2].messages.at(-1).content).metric,'value');
     assert.match(events.at(-1).result.toolNote,/重复/);
   } finally {await close(upstream)}
