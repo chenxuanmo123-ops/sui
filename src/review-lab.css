@@ -26,3 +26,20 @@
  .lab-content,.field-picks { animation:lab-enter 190ms ease-out }
  @keyframes lab-enter { from { opacity:0; transform:translateY(-4px) } }
 }
+.app-shell .export-panel, .app-shell .export-popover, dialog.import-dialog :is(.import-table-area,.document-page,.import-table-scroll) {
+  background:#f6ecda!important; border:1px solid #ddcdb6!important; border-radius:var(--radius-panel)!important; color:#392918!important
+}
+.app-shell .export-panel { padding:18px!important }
+.app-shell :is(.export-popover,.export-panel) .export-list button, dialog.import-dialog .import-table-scroll :is(tbody,tr,td) {
+  background:transparent!important; color:#342619!important; border-color:#dfceb6!important
+}
+.app-shell :is(.export-panel,.export-popover) .export-list button:not(:disabled):hover,
+dialog.import-dialog :is(.import-table-title,.document-page h3,.import-table-scroll th,.chosen-header,.import-valid) {
+  background:#efdec4!important; color:#643114!important
+}
+dialog.import-dialog :is(.import-table-title,.document-page h3,.import-table-scroll th,.vision-panel,.import-stepper,.import-footer,.import-header,.import-settings) :is(span,label,button:not(.primary),small,h3,p,strong),
+.app-shell :is(.export-panel,.export-popover) :is(strong,h3,p,small,.export-head span) { color:#493a2b!important }
+.app-shell :is(.export-panel,.export-popover) .export-format { background:#f4d7ae!important; color:#903911!important }
+dialog.import-dialog .import-table-scroll input { background:#faf3e6!important;color:#322518!important;border-color:#dbc8ac!important }
+dialog.import-dialog .import-table-scroll tr.chosen-header td { background:#f7d9b4!important }
+@media (max-width:760px){.review-lab .lab-fields {grid-template-columns:repeat(2,minmax(0,1fr))}}
