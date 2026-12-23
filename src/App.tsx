@@ -1,5 +1,3 @@
-import AnalysisStart from './AnalysisStart'
-import FieldShelf from './FieldShelf'
 import { createFollowUpScope } from './follow-up'
 import { bundleKey, readWorkspace, saveWorkspace, clearWorkspace } from './workspace'
 import type { WorkspaceState, WorkspaceView } from './workspace'
@@ -14,22 +12,24 @@ import { exportResultWorkbook, readableTime, resultCSV } from './export-workbook
 import { SourceSummary, SourceDetails, SourceEditor } from './DatasetSource'
 import { sourceHTML, sourceInfo } from './provenance'
 import { fileHash } from './importers'
-import { AnalysisResults } from './AnalysisResults'
-import { ResultSheet } from './ResultSheet'
-import GuidedTour from './GuidedTour'
 import type { AnalysisBundle } from './AnalysisResults'
 import { CopyChip } from './ui/CopyChip'
 import type { ExploreSession } from './ExploreView'
 import type { ExtraTable } from './sql-console'
 import type { CompareSession } from './CompareView'
-import { buildBundle, workspaceReproResult } from './reproducible'
 import './core.css'
 import AssistantWindow from './AssistantWindow'
-import InitialAnalysis from './InitialAnalysis'
+const AnalysisStart = lazy(() => import('./AnalysisStart'))
+const FieldShelf = lazy(() => import('./FieldShelf'))
+const InitialAnalysis = lazy(() => import('./InitialAnalysis'))
+const ModelManager = lazy(() => import('./ModelManager'))
+const FieldRoles = lazy(() => import('./FieldRoles'))
+const GuidedTour = lazy(() => import('./GuidedTour'))
+const AnalysisResults = lazy(() => import('./AnalysisResults').then(m=>({default:m.AnalysisResults})))
+const ResultSheet = lazy(() => import('./ResultSheet').then(m=>({default:m.ResultSheet})))
 const ReviewLab = lazy(() => import('./ReviewLab'))
 const ImportDialog = lazy(() => import('./ImportDialog'))
 import WorkspaceWelcome from './WorkspaceWelcome'
-import ModelManager from './ModelManager'
 import { useModelProfiles } from './models'
 import { executePlan, isExploreTask } from './ai'
 import type { ExecutionOptions, PlanExecution } from './ai'
@@ -47,7 +47,6 @@ import type { ResultSort } from './result-rows'
 import { exploreDataset } from './engine'
 import type { CheckupOverrides, CheckupQuestion } from './checkup'
 import { useCheckup } from './useCheckup'
-import FieldRoles from './FieldRoles'
 import CommandPalette from './CommandPalette'
 import type { CommandAction } from './CommandPalette'
 import EmptyStage from './EmptyStage'
@@ -97,6 +96,14 @@ function PDFSourcePage({ image, onClose }: { image: string; onClose: () => void 
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { if (!ref.current?.open) ref.current?.showModal() }, [])
   return <dialog ref={ref} className="page-overlay" aria-label="PDF 原始页" onCancel={onClose} onClose={onClose}><button className="secondary" autoFocus onClick={onClose}><X size={17} />关闭原页</button><img src={image} alt="当前分析数据的 PDF 来源原页" /></dialog>
+}
+
+// A lazy result can mount after the calculation has finished. Scroll or start
+// the tour only when its DOM has actually been committed.
+function ResultReady({onReady}:{onReady:()=>void}){
+  const first=useRef(onReady)
+  useEffect(()=>first.current(),[])
+  return null
 }
 
 export default function App() {
@@ -520,15 +527,14 @@ export default function App() {
     setAssistantSeed({ question, context: '来自数据体检。字段角色与问题由本地规则判断；业务含义、单位与统计范围仍需你确认。', nonce: Date.now(), auto: true })
     setAssistantOpen(true)
   }
+  const scrollToBundle=useRef(false)
   function receiveBundle(next: AnalysisBundle) {
     if(datasetRef.current?.fingerprint!==next.response.datasetHash)return
     const key=next.id||next.response.generatedAt
     const isNew=!bundleRegistry.current.has(key)
     if(isNew){
       setView('workspace');setWorkspaceSection('analysis')
-      requestAnimationFrame(() => document.querySelector('.analysis-bundle:not(.manual-bundle)')?.scrollIntoView({
-        block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',
-      }))
+      scrollToBundle.current=true
     }
     bundleRegistry.current.set(key,next)
     setBundleHistory([...bundleRegistry.current.values()])
@@ -593,8 +599,7 @@ export default function App() {
   const tourPending = useRef(false)
   const [tourOpen, setTourOpen] = useState(false)
   function startTour() { tourPending.current = true; void runDemo() }
-  useEffect(() => {
-    if (!active) return
+  function onManualReady(){
     if (showDemoResult.current) {
       showDemoResult.current = false
       if (window.matchMedia('(max-width: 860px)').matches) {
@@ -604,7 +609,14 @@ export default function App() {
     if (!tourPending.current) return
     tourPending.current = false
     setTourOpen(true)
-  }, [active])
+  }
+  function onBundleReady(){
+    if(!scrollToBundle.current)return
+    scrollToBundle.current=false
+    document.querySelector('.analysis-bundle:not(.manual-bundle)')?.scrollIntoView({
+      block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
+    })
+  }
   useEffect(() => {
     if (!demoPending.current || !dataset) return
     demoPending.current = false
@@ -718,10 +730,12 @@ export default function App() {
     download('﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8', '数鉴-owid-energy-data-中文列名.csv')
     setNotice(`已导出中文列名 CSV：${dataset.rows.length.toLocaleString()} 行 × ${dataset.headers.length} 列。数值与原件逐字节相同；国家/地区名译为中文，iso_code 列保留，可随时对应回原始列名与来源快照。`)
   }
-  function exportReproBundle() {
+  async function exportReproBundle() {
     if (!active || !dataset) return
     if (!active.sql) { setNotice('当前结果没有可执行的 SQL，无法导出复现包。'); return }
     try {
+      const {buildBundle,workspaceReproResult}=await import('./reproducible')
+      if (datasetRef.current !== dataset) return
       const bundle = buildBundle(dataset, {
         kind: 'workspace',
         title: `${active.question} · 分析 #${active.id}`,
@@ -819,7 +833,7 @@ export default function App() {
         <div className="status-message" role="status" aria-live="polite">{notice && <><Check size={15} /><span>{notice}</span></>}</div>
 
         {fieldsOpen && dataset && <div className="drawer-scrim" aria-hidden="true" onClick={()=>setFieldsOpen(false)} />}
-        {fieldsOpen && dataset && <div className="field-drawer" id="dataset-field-drawer"><header><strong>核对字段与质量</strong><button className="icon-button" aria-label="关闭字段面板" onClick={()=>setFieldsOpen(false)}><X size={18}/></button></header><FieldShelf dataset={dataset} profiles={profiles} checkup={checkup} search={fieldSearch} onSearch={setFieldSearch} onData={field=>{setView('workspace');setWorkspaceSection('data');setDataTab('fields');if(field)setFieldSearch(field);setFieldsOpen(false)}} onPrepare={()=>setView('prepare')} onSource={()=>setView('source')} onRoles={()=>setRolesOpen(true)} onCheckup={active||bundle?()=>{setFieldsOpen(false);backToCheckup()}:undefined}/></div>}
+        {fieldsOpen && dataset && <div className="field-drawer" id="dataset-field-drawer"><header><strong>核对字段与质量</strong><button className="icon-button" aria-label="关闭字段面板" onClick={()=>setFieldsOpen(false)}><X size={18}/></button></header><Suspense fallback={<p role="status">正在加载字段…</p>}><FieldShelf dataset={dataset} profiles={profiles} checkup={checkup} search={fieldSearch} onSearch={setFieldSearch} onData={field=>{setView('workspace');setWorkspaceSection('data');setDataTab('fields');if(field)setFieldSearch(field);setFieldsOpen(false)}} onPrepare={()=>setView('prepare')} onSource={()=>setView('source')} onRoles={()=>setRolesOpen(true)} onCheckup={active||bundle?()=>{setFieldsOpen(false);backToCheckup()}:undefined}/></Suspense></div>}
 
         {dataset && view !== 'source' && view !== 'workspace' && <SourceSummary dataset={dataset} onOpen={() => setView('source')} />}
         {(view === 'prepare' || view === 'explore' || view === 'compare') && !dataset && <EmptyStage view={view} onImport={() => pickFile()} onPublic={() => void loadPublicDataset()} onSample={() => loadSampleDataset()} onWorkspace={() => setView('workspace')} loading={loading} />}
@@ -844,13 +858,13 @@ export default function App() {
               <summary>复核数据 <span>极值、分层与双表核对</span></summary>
               {labHash===dataset.fingerprint && <Suspense fallback={<p>正在检查数据…</p>}><ReviewLab key={dataset.fingerprint} data={dataset} checkup={checkup} models={models} configure={()=>setShowModels(true)} ask={askFromCheckup}/></Suspense>}
             </details>}
-            {dataset && !bundle && !active && <AnalysisStart dataset={dataset} profiles={profiles} checkup={checkup} error={checkupError} computing={computing} runningQuestion={runningQuestion} questionError={questionError} onPrepare={()=>setView('prepare')} onExplore={()=>setView('explore')} onManual={()=>{setInspectorOpen(true);setTimeout(()=>document.querySelector('.manual-mapping')?.scrollIntoView({block:'center',behavior:'smooth'}),80)}} onData={()=>{setWorkspaceSection('data');setDataTab('raw')}} onField={field=>{setFieldSearch(field);setWorkspaceSection('data');setDataTab('fields')}} onRoles={()=>setRolesOpen(true)} onRunQuestion={question=>void runCheckupQuestion(question)} onRunExploreQuestion={question=>void exploreCheckupQuestion(question)} onAsk={askFromCheckup} />}
+            {dataset && !bundle && !active && <Suspense fallback={<p role="status">正在读取体检结果…</p>}><AnalysisStart dataset={dataset} profiles={profiles} checkup={checkup} error={checkupError} computing={computing} runningQuestion={runningQuestion} questionError={questionError} onPrepare={()=>setView('prepare')} onExplore={()=>setView('explore')} onManual={()=>{setInspectorOpen(true);setTimeout(()=>document.querySelector('.manual-mapping')?.scrollIntoView({block:'center',behavior:'smooth'}),80)}} onData={()=>{setWorkspaceSection('data');setDataTab('raw')}} onField={field=>{setFieldSearch(field);setWorkspaceSection('data');setDataTab('fields')}} onRoles={()=>setRolesOpen(true)} onRunQuestion={question=>void runCheckupQuestion(question)} onRunExploreQuestion={question=>void exploreCheckupQuestion(question)} onAsk={askFromCheckup} /></Suspense>}
 
           {dataset && (bundleHistory.length>1 || (!bundle && bundleHistory.length>0)) && <nav className="analysis-thread" aria-label="分析路径"><div><strong>分析路径</strong><small>保留每次计算，可切换对照</small></div><div className="analysis-thread-items">{bundleHistory.map((item,index)=><button key={item.id||item.response.generatedAt} aria-current={bundle?.id===item.id?'step':undefined} className={bundle?.id===item.id?'is-current':''} onClick={()=>showBundle(item)}><span>{String(index+1).padStart(2,'0')}</span><div><strong>{item.response.scope?'追问 · '+item.response.scope.label:'起始分析'}</strong><small>{item.response.scope?'来源 #'+item.response.scope.parentAnalysisId+' · ':''}{item.results.length} 项计算</small></div></button>)}</div></nav>}
-          {dataset && bundle && <AnalysisResults key={bundle.id||bundle.response.generatedAt} bundle={bundle} dataset={dataset} overrides={fieldRoles} onEvidence={openAiEvidence} onFollowUp={askSelected} onParent={showParent} onBackToCheckup={backToCheckup} onRoles={()=>setRolesOpen(true)} onUnit={declareUnit}/>}
+          {dataset && bundle && <Suspense fallback={<p role="status">正在加载分析结果…</p>}><AnalysisResults key={bundle.id||bundle.response.generatedAt} bundle={bundle} dataset={dataset} overrides={fieldRoles} onEvidence={openAiEvidence} onFollowUp={askSelected} onParent={showParent} onBackToCheckup={backToCheckup} onRoles={()=>setRolesOpen(true)} onUnit={declareUnit}/><ResultReady key={'ready-'+(bundle.id||bundle.response.generatedAt)} onReady={onBundleReady}/></Suspense>}
           {!bundle && !!dataset && <div className="studio-layout" hidden={!active && !inspectorOpen}><div className="canvas-column">
               <details className="dataset-orientation" hidden={!!active} open={bundle ? inspectorOpen : undefined}><summary><Database size={17}/><span>AI 数据定位与授权</span><small>理解字段 · 确认分析边界</small><ChevronRight size={16}/></summary>
-            <InitialAnalysis key={JSON.stringify([dataset?.fingerprint,dataset?.loadedAt])} allowAutomatic={allowAutoInspection} dataset={dataset} profile={models.defaultProfile} confirmedRoles={confirmedRoles} loading={loading} onConfigure={() => setShowModels(true)} onQuestion={(question, context) => { setAssistantSeed({ question, context, nonce: Date.now(), auto: true }); setAssistantOpen(true); }} />
+            <Suspense fallback={<p role="status">正在加载分析工具…</p>}><InitialAnalysis key={JSON.stringify([dataset?.fingerprint,dataset?.loadedAt])} allowAutomatic={allowAutoInspection} dataset={dataset} profile={models.defaultProfile} confirmedRoles={confirmedRoles} loading={loading} onConfigure={() => setShowModels(true)} onQuestion={(question, context) => { setAssistantSeed({ question, context, nonce: Date.now(), auto: true }); setAssistantOpen(true); }} /></Suspense>
               </details>
               <div hidden={(!active && !inspectorOpen) || (!!bundle && !inspectorOpen)}>
             <div className="canvas-title" hidden={!!active}><span><BarChart3 size={17} />分析画布</span><span className="canvas-state">{dataset ? '数据已就绪 · 等待分析' : '等待导入数据'}</span></div>
@@ -864,7 +878,7 @@ export default function App() {
               </section></details>
               {active && <div className="result-checkup-links"><button className="text-button" onClick={backToCheckup}><ListChecks size={15}/>回到数据体检</button><button className="text-button" onClick={()=>setRolesOpen(true)}>纠正字段类型</button><span>结果保留在“分析分支”，切换不会丢失。</span></div>}
               {active && dataset ? <section className="analysis-bundle manual-bundle" aria-label="本次分析结果">
-                <div className="result-workspace"><div className="bundle-grid single-result"><ResultSheet key={active.id} result={active} dataset={dataset} overrides={fieldRoles} onEvidence={openAiEvidence} onUnit={declareUnit} /></div></div>
+                <div className="result-workspace"><div className="bundle-grid single-result"><Suspense fallback={<p role="status">正在绘制分析结果…</p>}><ResultSheet key={active.id} result={active} dataset={dataset} overrides={fieldRoles} onEvidence={openAiEvidence} onUnit={declareUnit} /><ResultReady key={'ready-'+active.id} onReady={onManualReady}/></Suspense></div></div>
               </section> : <div className="result-stage"><div className="result-stage-main"><section className="panel chart-panel is-empty"><div className="chart-empty"><div className="canvas-emblem"><FileSpreadsheet size={36} strokeWidth={1.3} /><span><Settings2 size={16} /></span></div><span className="empty-kicker">你的数据，你的分析方向</span><h3>{dataset ? (models.ready ? '数据已就绪，先问一个好问题。' : '数据已就绪，可以从字段开始。') : '让一份数据，回答一个真实问题。'}</h3><p>{dataset ? (models.ready ? '在 AI 助手中说明你想解决的问题与业务口径。确认计划后，计算结果将显示在这里。' : '当前站点尚未配置 AI 模型。先选分组与指标做一次真实计算，图表、来源与报告同样可用；配置模型后再让 AI 规划。') : '导入 CSV，告诉 AI 你关心什么。从理解数据到图表与证据，在同一个工作台完成。'}</p><div className="empty-actions">{dataset && !models.ready ? <><button className="primary" onClick={() => setInspectorOpen(true)}><Table2 size={17} />手动选择字段与计算</button><button className="text-button" onClick={() => models.profiles.length ? setAssistantOpen(true) : setShowModels(true)}>{models.profiles.length ? '改用 AI 规划' : '配置分析模型'}<ArrowUpRight size={15} /></button></> : <><button className="primary" onClick={() => dataset ? setAssistantOpen(true) : pickFile()}>{dataset ? <MessageSquareText size={17} /> : <Upload size={17} />}{dataset ? '开始 AI 分析' : '导入我的数据'}</button><button className="text-button" disabled={loading} onClick={() => dataset ? setShowModels(true) : void loadPublicDataset()}>{dataset ? '配置分析模型' : '使用可验证的公开数据'}<ArrowUpRight size={15} /></button></>}</div><div className="canvas-principles"><span><Database size={15} />原始记录保留</span><span><Check size={15} />确认口径后计算</span><span><ShieldCheck size={15} />结论有据可查</span></div></div></section></div></div>}
               </div></div></div></div></div>}
           </section>
@@ -892,10 +906,10 @@ export default function App() {
       </div>
     </main>
     </div>
-    {tourOpen && active && <GuidedTour onClose={() => setTourOpen(false)} />}
+    {tourOpen && active && <Suspense fallback={<p role="status">正在打开导览…</p>}><GuidedTour onClose={() => setTourOpen(false)} /></Suspense>}
     <AssistantWindow docked open={assistantOpen} onClose={() => setAssistantOpen(false)}>{(assistantOpen || assistantVisited) && <Suspense fallback={<p role="status">正在加载助手…</p>}><AiWorkbench key={JSON.stringify([dataset?.fingerprint,dataset?.loadedAt])} seed={assistantSeed} dataset={dataset} confirmedRoles={confirmedRoles} loading={loading || computing} onExecute={executeAi} onBundle={receiveBundle} onEvidence={(id, label) => { openAiEvidence(id, label); }} profiles={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} status={models.status} ready={models.ready} /></Suspense>}</AssistantWindow>
     {importFile && <Suspense fallback={<p role="status">正在打开文件…</p>}><ImportDialog key={importFile.name + importFile.lastModified} file={importFile} models={models.profiles} selected={models.selected} onSelect={models.setSelectedId} onConfigure={() => setShowModels(true)} onClose={() => setImportFile(null)} onImport={next => { setImportFile(null); if (dataset) setPendingReplace({ kind: 'dataset', dataset: next }); else installDataset(next) }} /></Suspense>}
-    {dataset && checkup && rolesOpen && <FieldRoles dataset={dataset} fields={checkup.all} overrides={fieldRoles} onChange={setFieldRoles} onClose={() => setRolesOpen(false)} />}
+    {dataset && checkup && rolesOpen && <Suspense fallback={<p role="status">正在加载字段类型…</p>}><FieldRoles dataset={dataset} fields={checkup.all} overrides={fieldRoles} onChange={setFieldRoles} onClose={() => setRolesOpen(false)} /></Suspense>}
     {branchDialog && <dialog ref={branchDialogRef} className="workspace-clear-dialog branch-dialog" aria-labelledby="branch-dialog-title" onCancel={event=>{event.preventDefault();setBranchDialog(null)}}>
       {branchDialog.kind === 'rename'
         ? <form onSubmit={submitRenameBranch}>
@@ -920,7 +934,7 @@ export default function App() {
     </dialog>}
     {showClear&&<dialog ref={clearRef} className="workspace-clear-dialog" aria-labelledby="clear-workspace-title" onCancel={event=>{event.preventDefault();if(!clearing)setShowClear(false)}}><h2 id="clear-workspace-title">清除本机工作区？</h2><p>将删除此浏览器保存的当前数据、来源备注、处理撤销记录、分析路径和计算结果。请先导出需要保留的报告。</p><p>原文件、已导出的报告和 AI 模型连接配置不受影响。</p><div><button className="secondary" autoFocus disabled={clearing} onClick={()=>setShowClear(false)}>保留工作区</button><button className="primary" disabled={clearing} onClick={()=>void discardWorkspace()}>{clearing?'正在清除…':'确认清除工作区'}</button></div></dialog>}
     {showPage && dataset?.origin?.pageImage && <PDFSourcePage image={dataset.origin.pageImage} onClose={() => setShowPage(false)} />}
-    <ModelManager open={showModels} onClose={() => setShowModels(false)} profiles={models.profiles} selectedId={models.selectedId} onSelect={models.setSelectedId} onSave={models.save} onRemove={models.remove} defaultId={models.defaultId} canManage={models.canManage} onDefault={models.setDefault} />
+    {showModels && <Suspense fallback={<p role="status">正在加载模型连接…</p>}><ModelManager open={showModels} onClose={() => setShowModels(false)} profiles={models.profiles} selectedId={models.selectedId} onSelect={models.setSelectedId} onSave={models.save} onRemove={models.remove} defaultId={models.defaultId} canManage={models.canManage} onDefault={models.setDefault} /></Suspense>}
     {loading && <div className="loading-indicator" role="status"><LoaderCircle size={18} className="spin" />正在读取真实数据</div>}
     {showIngest && <div className="ingest-screen" role="status" aria-live="polite" aria-label={publicProgress ? '正在下载并校验公开数据' : '正在本地读取并体检数据'}>
       <div className="ingest-card">

@@ -6,7 +6,7 @@ import { ArrowRight, X } from 'lucide-react'
  * it never clicks, computes or changes data on the user's behalf. */
 const STEPS = [
   { anchor: 'months', target: '.month-review', title: '总量和日均，谁更高？', body: '看交叉的两条线。两个月的天数不同，按日均计算时排名反了。点天数明细可以核对每一天。' },
-  { anchor: 'peak', target: '.verdict-hero', title: '先看结论', body: '24 个月里，2012-09 的租车量最高。大数字不是模型写的，是浏览器内 SQL 聚合出来的。' },
+  { anchor: 'peak', target: '.verdict-hero', title: '先看结论', body: '大数字对应选中月份的租车总量。点另一根柱子，核对月份和总量如何一起变化。' },
   { anchor: 'summary', target: '.case-summary', title: '再问三件事', body: '这个结论是什么、为什么可信、不能得出什么。三句话定住边界，再看图表。' },
   { anchor: 'receipt', target: '.evidence-receipt', title: '一条证据链', body: '计划 → SQL（参数留痕）→ 结果（分组与记录数）→ 来源（逐行可回查），每一段都能点开。' },
   { anchor: 'chart', target: '.result-chart-table', title: '点一个分组', body: '点选柱形或折线上的点，再选「查看来源记录」，核对原始数据。' },
