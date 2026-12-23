@@ -96,5 +96,6 @@ test('字段工具只返回摘要，拒绝未知列并优先尊重用户纠正�
   assert.match(inspectField([col],'year').caution,/标识符/);
   assert.ok(!JSON.stringify(inspectField([col],'year')).includes('private'));
   assert.ok(inspectField([col],'missing').error);
+  assert.match(inspectField([{field:'dteday',numeric:0}],'dteday').caution,/时间分组/);
   assert.match(inspectField(dataset.columns,'country').caution,/计数/);
 });

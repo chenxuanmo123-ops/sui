@@ -86,7 +86,7 @@ export default function ImportDialog({ compare, file, models, selected, onSelect
   const linesToShow = table ? Array.from(new Set([header, ...Array.from({ length: Math.min(table.lines.length, 50) }, (_, i) => i)])).sort((a, b) => a - b) : [];
   return <dialog ref={ref} className="import-dialog" aria-labelledby="import-title" onCancel={e => { e.preventDefault(); onClose(); }}>
     <header className="import-header"><div className="import-heading-icon">{isPDF ? <FileText size={22} /> : <FileSpreadsheet size={22} />}</div><div><h2 id="import-title">导入预览与核对</h2><p title={file.name}>{file.name} · {(file.size / 1024).toFixed(1)} KB</p></div><button className="icon-button" aria-label="关闭导入预览" onClick={onClose}><X size={20} /></button></header>
-    <div className="import-stepper"><span><Check size={14} />读取文件</span><ArrowRight size={14} /><strong>核对表格结构</strong><ArrowRight size={14} /><span>进入分析</span></div>
+    <div className="import-stepper"><span><Check size={14} />读取文件</span><ArrowRight size={14} /><strong>核对表格结构</strong><ArrowRight size={14} /><span>{compare?'逐项核对':'进入分析'}</span></div>
     <div className="import-body">
       {error && <div className="import-error" role="alert"><AlertTriangle size={17} /><span>{error}</span></div>}
       {busy && <div className="import-progress" role="status"><LoaderCircle className="spin" size={18} />{busy}…</div>}

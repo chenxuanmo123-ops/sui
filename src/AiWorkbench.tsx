@@ -159,6 +159,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const [askBusy, setAskBusy] = useState(false);
   const askController = useRef<AbortController | null>(null);
   const [optionsOpen,setOptionsOpen] = useState(false);
+  const [inspectFields,setInspectFields]=useState(false);
   const [allowTools, setAllowTools] = useState(false);
   const [referenceDocs, setReferenceDocs] = useState<ReferenceDoc[]>([]);
   const [referenceError, setReferenceError] = useState('');
@@ -180,7 +181,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const [autoAsk, setAutoAsk] = useState<{ question: string; nonce: number } | null>(null);
   const controller = useRef<AbortController | null>(null);
   const version = useRef(0);
-  const inputKey = JSON.stringify({ goal, context, scope, samples, categories, allowTools, providerId, revision: selected?.revision, hash: dataset?.fingerprint, loadedAt: dataset?.loadedAt, references: referenceKey(referenceDocs), roles: confirmedRoles ?? {} });
+  const inputKey = JSON.stringify({ goal, context, scope, samples, categories, inspectFields, allowTools, providerId, revision: selected?.revision, hash: dataset?.fingerprint, loadedAt: dataset?.loadedAt, references: referenceKey(referenceDocs), roles: confirmedRoles ?? {} });
   const inputRef = useRef(inputKey); inputRef.current = inputKey;
   const stale = Boolean(planned && inputKey !== plannedInput);
   const filterWarnings = useMemo(() => dataset && planned && !stale ? inspectPlanFilters(dataset, planned.plan) : [], [dataset, planned, stale]);
@@ -334,7 +335,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     try {
       if (scope) validateScope(dataset, scope);
       if(requestContext.length>5000) throw new Error('背景与追问范围合计超过 5000 字，请缩短业务背景后重新规划。');
-      const response = await aiRequest<PlanResponse>('plan', { ...providerBody, question: asked, context: requestContext, allowTools, includeSamples: samples, includeCategories: categories, dataset: datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels), ...(references.length ? { references } : {}), ...(history.length ? { history } : {}) }, c.signal);
+      const response = await aiRequest<PlanResponse>('plan', { ...providerBody, question: asked, context: requestContext, inspectFields, allowTools, includeSamples: samples, includeCategories: categories, dataset: datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels), ...(references.length ? { references } : {}), ...(history.length ? { history } : {}) }, c.signal);
       if (current !== version.current || key !== inputRef.current) return;
       setPlanned({ ...response, scope }); setPlannedInput(key);
       setOptionsOpen(false); setView(response.plan.tasks.length ? 'analysis' : 'chat');
@@ -554,7 +555,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
               <p>{p!.tasks.length ? '我把问题拆成了可执行的任务。先核对口径，再确认计算。' : (p!.knowledge?.length ?? 0) > 0 ? '问题里有一部分无法用当前数据计算，我先给出通用知识说明，并列出需要补充的口径。' : '这份数据还不足以安全执行，需要你先补充下面的口径。'}</p>
               {p!.tasks.length > 0 && <ul>{p!.tasks.slice(0, 4).map(task => <li key={task.id}>{task.title}</li>)}</ul>}
               {(p!.knowledge?.length ?? 0) > 0 && <KnowledgeBlock items={p!.knowledge!} />}
-              {planned.tools?.length ? <p className="ai-msg-note">规划前调用工具查询：{planned.tools.map(t => t.term + (t.error ? '（查询失败，未使用外部内容）' : t.source ? '（' + t.source + '）' : '')).join('、')}。{planned.tools.some(t => !t.error) ? '字段摘要只辅助规划，公开百科只作背景。' : '本次没有获得外部资料，未影响计算与证据。'}</p> : null}{planned.toolNote ? <p className="ai-msg-note">{planned.toolNote}</p> : null}{p!.questions.length > 0 && <p className="ai-msg-note">{p!.questions.length} 个口径问题待核对，不会阻止已列出的安全任务；补充背景后可以重新规划。</p>}
+              {planned.tools?.length ? <p className="ai-msg-note">规划前调用工具查询：{planned.tools.map(t => t.term + (t.error ? '（查询失败，未使用外部内容）' : t.source==='字段概览' ? '（'+t.title+'）' : t.source ? '（' + t.source + '）' : '')).join('、')}。{planned.tools.some(t => !t.error) ? '字段摘要只辅助规划，公开百科只作背景。' : '本次没有获得外部资料，未影响计算与证据。'}</p> : null}{planned.toolNote ? <p className="ai-msg-note">{planned.toolNote}</p> : null}{p!.questions.length > 0 && <p className="ai-msg-note">{p!.questions.length} 个口径问题待核对，不会阻止已列出的安全任务；补充背景后可以重新规划。</p>}
               <div className="ai-msg-actions"><button type="button" className="secondary" onClick={() => setView('analysis')}>查看计划与口径<ChevronRight size={14} /></button>{p!.tasks.length > 0 && <button type="button" className="primary" onClick={() => setView('analysis')}>去确认计算<ChevronRight size={14} /></button>}</div>
             </div>
           </div>}
@@ -604,7 +605,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             </div>}
             <textarea id="analysis-goal" disabled={!!busy} rows={2} maxLength={3000} value={goal} onChange={e => { setGoal(e.target.value); setConfirmed(false); }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder={'直接问，例如：' + (dataset ? starterQuestions(dataset)[1] : '这份数据整体怎么样？') + '；输入 @ 选择字段。'} />
             <div className="ai-actions">
-              <button type="button" className="text-button chat-options-toggle" aria-controls="chat-options" aria-expanded={optionsOpen} onClick={()=>setOptionsOpen(!optionsOpen)}><Settings2 size={15}/>{optionsOpen?'收起':'选项'}{allowTools?' · 联网':''}</button>
+              <button type="button" className="text-button chat-options-toggle" aria-controls="chat-options" aria-expanded={optionsOpen} onClick={()=>setOptionsOpen(!optionsOpen)}><Settings2 size={15}/>{optionsOpen?'收起':'选项'}{inspectFields?' · 核对':''}{allowTools?' · 联网':''}</button>
               <button title="仅解释概念，不使用当前数据" className="text-button" type="button" onClick={() => void askConcept()} disabled={!goal.trim() || !ready || !!busy || askBusy}><BookOpen size={14} />{askBusy ? "正在生成…" : "问概念"}</button>
               <button className="primary" type="submit" disabled={!dataset || loading || !ready || !!busy || askBusy}>{busy === 'plan' ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy === 'plan' ? 'AI 正在理解目标…' : '与 AI 一起分析'}</button>
               {busy && <button className="secondary" type="button" onClick={cancel} disabled={stopping}>{busy === 'execute' ? (stopping ? '正在停止…' : '停止计算') : '取消请求'}</button>}
@@ -613,6 +614,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             <div id="chat-options" hidden={!optionsOpen}>
               {profiles.length > 0 && <div className="ai-connection"><span className="service-state">{status}</span><label>当前模型<select aria-label="分析模型" value={providerId} onChange={e => onSelect(e.target.value)} disabled={!!busy}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}</select></label>{selected?.source === 'browser' && !ready && <button type="button" className="text-button" onClick={onConfigure}>补填 API Key 后开始分析</button>}</div>}
               <div className="chat-tools">
+                <label className="ai-check"><input type="checkbox" checked={inspectFields} onChange={e=>setInspectFields(e.target.checked)} disabled={!!busy}/>规划前用工具核对字段摘要</label>
                 <label className="ai-check ai-tool-check"><input type="checkbox" checked={allowTools} onChange={e => setAllowTools(e.target.checked)} disabled={!!busy} />允许联网查术语，仅作背景参考</label>
                 <button className="secondary ai-lookup" type="button" onClick={() => void runLookup()} disabled={!goal.trim() || lookupBusy || !!busy} title="用输入框里的问题联网查询维基百科，只作术语与口径的背景参考，不参与计算">{lookupBusy ? <LoaderCircle className="spin" size={15} /> : <Globe size={15} />}{lookupBusy ? '正在联网查询…' : '联网查术语'}</button>
               </div>

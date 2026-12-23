@@ -119,7 +119,7 @@ export default function App() {
   // Session-only JOIN table for the SQL console; deliberately not persisted.
   const [consoleTable,setConsoleTable]=useState<ExtraTable|null>(null)
   const [showModels, setShowModels] = useState(false)
-  const [labOpen,setLabOpen] = useState(false)
+  const [labHash,setLabHash] = useState('')
   const [importFile, setImportFile] = useState<File | null>(null)
   const [showPage, setShowPage] = useState(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
@@ -841,9 +841,9 @@ export default function App() {
             <button className="text-button" onClick={()=>setView('explore')}><Layers3 size={16}/>自由探索<ArrowUpRight size={14}/></button>
           </div>
           <section id="workspace-analysis" className="workspace-section" aria-label="分析与图表" hidden={workspaceSection!=='analysis'}>
-            {dataset && checkup && <details className="review-lab" onToggle={event=>setLabOpen(event.currentTarget.open)}>
+            {dataset && checkup && <details key={dataset.fingerprint} className="review-lab" onToggle={event=>{if(event.currentTarget.open)setLabHash(dataset.fingerprint)}}>
               <summary>复核数据 <span>极值、分层与双表核对</span></summary>
-              {labOpen && <Suspense fallback={<p>正在检查数据…</p>}><ReviewLab key={dataset.fingerprint} data={dataset} checkup={checkup} models={models} configure={()=>setShowModels(true)} ask={askFromCheckup}/></Suspense>}
+              {labHash===dataset.fingerprint && <Suspense fallback={<p>正在检查数据…</p>}><ReviewLab key={dataset.fingerprint} data={dataset} checkup={checkup} models={models} configure={()=>setShowModels(true)} ask={askFromCheckup}/></Suspense>}
             </details>}
             {dataset && !bundle && !active && <AnalysisStart dataset={dataset} profiles={profiles} checkup={checkup} error={checkupError} computing={computing} runningQuestion={runningQuestion} questionError={questionError} onPrepare={()=>setView('prepare')} onExplore={()=>setView('explore')} onManual={()=>{setInspectorOpen(true);setTimeout(()=>document.querySelector('.manual-mapping')?.scrollIntoView({block:'center',behavior:'smooth'}),80)}} onData={()=>{setWorkspaceSection('data');setDataTab('raw')}} onField={field=>{setFieldSearch(field);setWorkspaceSection('data');setDataTab('fields')}} onRoles={()=>setRolesOpen(true)} onRunQuestion={question=>void runCheckupQuestion(question)} onRunExploreQuestion={question=>void exploreCheckupQuestion(question)} onAsk={askFromCheckup} />}
 
