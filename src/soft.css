@@ -1,7 +1,5 @@
-/* Soft surfaces. The flat layer removed every radius with !important; the deck
-   still reads as one grid of hard rectangles. This layer gives only the surfaces
-   that behave like objects a small radius and, for floating layers, a shadow.
-   Bands, tables, step rows and code stay square — the structure is unchanged. */
+/* Soft surfaces aligned with flat.css unified radius scale: controls 10px, panels 14px,
+   floating dialogs 18px, pills via token. Only table grid cells stay square. */
 
 /* controls */
 .primary, .secondary, .text-button, .icon-button, .segmented button, .tabs button, .deck-new, .deck-pill, .deck-model, .deck-icon, .deck-save summary, .tray-formats button, .sheet-jump button, .result-navigation button, .analysis-thread-items button, .ai-starters button, .ai-msg-actions button, .export-menu > summary, .export-list button {
@@ -23,8 +21,15 @@
   border-radius: var(--radius-pill) !important;
 }
 
-/* keep the structural layers square */
-.sheet-block, .sheet-step, .ledger-row, .verdict-hero, .result-workspace, .dataset-ribbon, .workspace-section, pre, code, table, tr, td, th {
+/* Structural bands and inner rows join the same rounded scale; only table grid cells stay square */
+.verdict-hero, .result-workspace, .dataset-ribbon, .workspace-section {
+  border-radius: var(--radius-panel) !important;
+}
+.sheet-block, .sheet-step, .ledger-row, pre {
+  border-radius: var(--radius-control) !important;
+}
+code { border-radius: 6px !important; }
+table, tr, td, th {
   border-radius: 0 !important;
 }
 

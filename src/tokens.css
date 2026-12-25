@@ -5,7 +5,7 @@
   --obs-data: #f0a03c; /* fallback data mark token for rules reading --obs-data directly */
   --deck-h: 58px;
   --obs-serif: "Songti SC", "Noto Serif SC", Georgia, "Times New Roman", serif;
-  --radius-control: 9px;
+  --radius-control: 10px;
   --radius-panel: 14px;
   --radius-dialog: 18px;
   --radius-pill: 999px;
