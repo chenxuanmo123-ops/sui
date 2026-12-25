@@ -495,7 +495,7 @@ function replayIdempotentStream(response, text, signal) {
   });
 }
 
-function attachIdempotentStream(entry, signal) {
+function attachIdempotentStream(entry, signal, isJoiner = true) {
   const encoder = new TextEncoder();
   let detach = () => {};
   return new ReadableStream({
@@ -529,7 +529,7 @@ function attachIdempotentStream(entry, signal) {
       detach = () => { entry.listeners.delete(onEvent); if (onAbort && signal) signal.removeEventListener('abort', onAbort); scheduleIdempotentGraceStop(entry); };
       if (signal?.aborted) { close(); return; }
       if (entry.graceTimer) { clearTimeout(entry.graceTimer); entry.graceTimer = undefined; }
-      write({ kind: 'phase', text: hadOthers || backlog.length ? '已连接同一分析任务，继续接收进度' : '正在核对请求' });
+      write({ kind: 'phase', text: isJoiner ? '已连接同一分析任务，继续接收进度' : '正在核对请求' });
       for (const event of backlog) write(event);
       if (entry.status === 'done' && entry.response) {
         for (const event of sharedResultEvents(entry.response)) write(event);
@@ -753,7 +753,7 @@ export function createAiService(providers, options = {}) {
 
         streamHeld = true;
         if (body.stream !== true) return await shared.promise;
-        return { status: 200, stream: true, payload: attachIdempotentStream(shared, signal) };
+        return { status: 200, stream: true, payload: attachIdempotentStream(shared, signal, false) };
       }
       if (body.stream === true) {
         const payload = structuredStream(generate, signal, () => { running--; });
