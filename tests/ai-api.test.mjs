@@ -263,6 +263,21 @@ test('复核守卫：否定位置句与最高最低同句不误拦，insight 定
     response = await post(reviewInput); body = await response.json();
     assert.equal(response.status, 400);
 
+    // Pass-2 rewrite fails validation, so server rescues individually valid first-pass findings.
+    use([
+      mk([
+        { statement: '最高分组数值水平较高，详见对应证据。', evidenceIds: ['f-max'], interpretation: 'observation' },
+        { statement: '最高分组同时也是末项。', evidenceIds: ['f-max'], interpretation: 'observation' },
+      ]),
+      mk([{ statement: '首项组高于末项组。', evidenceIds: ['f-max'], interpretation: 'observation' }]),
+    ]);
+    before = calls; response = await post(reviewInput); body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.equal(calls - before, 2);
+    assert.equal(body.review.answerability, 'partial');
+    assert.equal(body.review.findings.length, 1);
+    assert.match(body.review.limitations[0], /已保留首次解读中通过证据核验的结论/);
+
     // Schema failure feeds exact validate path error into the retry prompt.
     const badSchema = mk([{ statement: '数值见证据。', evidenceIds: ['f-max'], interpretation: 'observation' }]); badSchema.limitations = [];
     use([badSchema, mk([{ statement: '数值见证据。', evidenceIds: ['f-max'], interpretation: 'observation' }])]);

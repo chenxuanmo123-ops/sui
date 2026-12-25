@@ -307,12 +307,13 @@ export function checkPlan(plan, dataset, { strictFields = true } = {}) {
 
 class PlanCheckError extends Error {}
 
-async function modelJSON(provider, prompt, payload, schema, signal, image, emit, checkFinding, validateResult) {
+async function modelJSON(provider, prompt, payload, schema, signal, image, emit, checkFinding, validateResult, budgetMs) {
   // Both attempts share the existing 180s budget. Retry content/format failures
   // and local semantic plan checks (validateResult via PlanCheckError), never
   // authentication, quota or network errors. Semantic feedback is echoed back
   // so the model knows which rule to fix instead of guessing blindly.
-  const deadline = Date.now() + MODEL_TIMEOUT_MS;
+  const effectiveBudget = Number.isFinite(budgetMs) && budgetMs > 0 ? Math.min(budgetMs, MODEL_TIMEOUT_MS) : MODEL_TIMEOUT_MS;
+  const deadline = Date.now() + effectiveBudget;
   let planIssue = '';
   let formatIssue = '';
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -687,14 +688,35 @@ export function createAiService(providers, options = {}) {
           review.findings = accepted;
           review.answerability = 'partial';
         };
-        let review, retryReason;
+        // Both review passes share a 170s total budget so pass 1 + pass 2 finish
+        // before the frontend's 195s aiRequest timeout cuts the stream off.
+        const reviewDeadline = Date.now() + 170000;
+        let review, retryReason, firstPassSnapshot;
         for (let attempt = 0; ; attempt++) {
           emit?.(attempt ? {kind:'reset',text:'解读需要重新核对，正在重写'} : {kind:'phase',text:'正在对照计算证据撰写解读'});
-          review = await modelJSON(provider, attempt ? prompt + '\n上次校验失败。' + retryReason + '请重写全部 statement，不得出现任何数字字符、年份、百分比或其他编号；保留原有 schema，只依据已提供的事实。' : prompt, payload, reviewSchema, signal, undefined, emit, checkStatement);
-          try { checkReview(review, attempt > 0); break; }
-          catch (error) {
-            if (attempt === 0 && error instanceof Error && error.message.startsWith('AI ')) { retryReason = error.message; continue; }
-            throw error;
+          const remainingReviewMs = reviewDeadline - Date.now();
+          try {
+            review = await modelJSON(provider, attempt ? prompt + '\n上次校验失败。' + retryReason + '请重写全部 statement，不得出现任何数字字符、年份、百分比或其他编号；保留原有 schema，只依据已提供的事实。' : prompt, payload, reviewSchema, signal, undefined, emit, checkStatement, undefined, remainingReviewMs);
+            try { checkReview(review, attempt > 0); break; }
+            catch (error) {
+              if (attempt === 0 && error instanceof Error && error.message.startsWith('AI ')) {
+                retryReason = error.message;
+                firstPassSnapshot = structuredClone(review);
+                continue;
+              }
+              throw error;
+            }
+          } catch (outerError) {
+            // Never swallow user cancellation; only rescue on model budget/format failure
+            // when the first pass still has individually valid findings to keep.
+            if (attempt === 0 || signal.aborted || !firstPassSnapshot) throw outerError;
+            try {
+              const rescued = structuredClone(firstPassSnapshot);
+              checkReview(rescued, true);
+              rescued.limitations.unshift('二次重写未能在时限内通过校验，已保留首次解读中通过证据核验的结论。');
+              review = rescued;
+              break;
+            } catch { throw outerError; }
           }
         }
         return send(200, { review, model: provider.model, generatedAt: new Date().toISOString(), ...(references.length ? { references } : {}) });
