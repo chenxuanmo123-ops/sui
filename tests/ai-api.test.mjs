@@ -36,6 +36,14 @@ test('空值条件与通用知识回答：只接受 empty/notEmpty，knowledge �
   assert.throws(() => validate(bogus, planSchema), /值无效/);
   const missingValue = clone(plan); missingValue.tasks[0].mapping.conditions = [{ field: 'country', operator: 'eq', value: '' }];
   assert.throws(() => checkPlan(missingValue, dataset), /比较值/);
+  const conflictEq = clone(plan); conflictEq.tasks[0].mapping.conditions = [{ field: 'country', operator: 'eq', value: 'China' }, { field: 'country', operator: 'eq', value: 'India' }];
+  assert.throws(() => checkPlan(conflictEq, dataset), /AND/);
+  const conflictFilterEq = clone(plan); conflictFilterEq.tasks[0].mapping.conditions = [{ field: 'country', operator: 'eq', value: 'India' }];
+  assert.throws(() => checkPlan(conflictFilterEq, dataset), /AND/);
+  const sameEq = clone(plan); sameEq.tasks[0].mapping.conditions = [{ field: 'country', operator: 'eq', value: 'China' }];
+  assert.equal(checkPlan(sameEq, dataset).tasks.length, 1);
+  const rangeConditions = clone(plan); rangeConditions.tasks[0].mapping.conditions = [{ field: 'year', operator: 'gte', value: '2015' }, { field: 'year', operator: 'lte', value: '2020' }];
+  assert.equal(checkPlan(rangeConditions, dataset).tasks.length, 1);
   const knowledge = { ...clone(plan), tasks: [], knowledge: [{ question: '什么是年发电量？', answer: '通用说明，不来自这份数据。' }] };
   assert.equal(checkPlan(knowledge, dataset).knowledge.length, 1);
   const blankKnowledge = { ...clone(plan), tasks: [], knowledge: [{ question: ' ', answer: ' ' }] };
@@ -170,12 +178,177 @@ test('兼容接口契约与证据拒绝规则（本地测试替身，不是实�
     answer=clone(review); answer.findings[0].statement='政策导致增长'; response=await post('review',reviewInput); assert.equal(response.status,400);
     const withInsight=items=>({...clone(review),insight:{possibleMeanings:[{statement:'不同年度之间的差异可能来自规模或统计口径，仍需核对。',evidenceIds:['annual:fact0']}],possibleUses:[{statement:'可以按地区拆分后核查差异集中的分组。',evidenceIds:['annual:fact0']}]},...items});
     answer=withInsight(); response=await post('review',reviewInput); assert.equal(response.status,200);
-    answer=withInsight(); answer.insight.possibleMeanings[0].evidenceIds=['missing']; response=await post('review',reviewInput); assert.equal(response.status,400); assert.match((await response.json()).error,/证据/);
-    answer=withInsight(); answer.insight.possibleMeanings[0].statement='差异约为 25%'; response=await post('review',reviewInput); assert.equal(response.status,400);
-    answer=withInsight(); answer.insight.possibleUses[0].statement='政策导致增长'; response=await post('review',reviewInput); assert.equal(response.status,400);
-    answer=withInsight(); answer.insight.possibleMeanings[0].referenceIds=['R-A']; response=await post('review',reviewInput); assert.equal(response.status,400); assert.match((await response.json()).error,/参考资料/);
+    // Semantic insight failures trigger one rewrite; if the model keeps returning
+    // the bad item, only that item is removed locally and valid findings survive
+    // with HTTP 200 (never leaking the rejected text). Schema-invalid items still 400.
+    for (const mutate of [
+      item => { item.possibleMeanings[0].evidenceIds=['missing']; return 'possibleMeanings'; },
+      item => { item.possibleMeanings[0].statement='差异约为 25%'; return 'possibleMeanings'; },
+      item => { item.possibleUses[0].statement='政策导致增长'; return 'possibleUses'; },
+      item => { item.possibleMeanings[0].referenceIds=['R-A']; return 'possibleMeanings'; },
+    ]) {
+      const bad = withInsight(); const key = mutate(bad.insight);
+      answer = bad; response = await post('review', reviewInput);
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.review.insight[key].length, 0);
+      assert.equal(body.review.findings.length, 1);
+      assert.match(body.review.limitations.join(' '), /未通过证据与措辞校验/);
+      assert.ok(!JSON.stringify(body.review).includes('政策导致增长'));
+      assert.ok(!JSON.stringify(body.review).includes('25%'));
+    }
     answer={...clone(review),insight:{possibleMeanings:[],possibleUses:[]}}; response=await post('review',reviewInput); assert.equal(response.status,200);
-    answer=withInsight(); answer.insight.possibleMeanings[0].statement='不同年度之间的差异可能来自规模或统计口径，仍需核对。'; delete answer.insight.possibleMeanings[0].evidenceIds; response=await post('review',reviewInput); assert.equal(response.status,400);
+    answer=withInsight(); delete answer.insight.possibleMeanings[0].evidenceIds; response=await post('review',reviewInput); assert.equal(response.status,400);
+  } finally { await close(server); await close(upstream); }
+});
+
+test('复核守卫：否定位置句与最高最低同句不误拦，insight 定向重写成功则完整保留', async () => {
+  let script = [], cursor = 0, calls = 0;
+  const reqBodies = [];
+  const upstream = createServer(async (req, res) => {
+    let body = ''; for await (const chunk of req) body += chunk;
+    calls++; reqBodies.push(JSON.parse(body));
+    const next = script[Math.min(cursor++, script.length - 1)];
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(next) }, finish_reason: 'stop' }] }));
+  });
+  const upstreamURL = await listen(upstream);
+  const server = createServer(isolatedHandler([{ id: 'test', name: '复核测试', model: 'test-review', apiKey: 'TEST_ONLY_SECRET', baseURL: upstreamURL + '/v1', jsonMode: true }]));
+  const url = await listen(server);
+  const post = body => fetch(url + '/api/ai/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerId: 'test', ...body }) });
+  const facts = [
+    { id: 'f-max', text: 'FY2022 结果最高', roles: ['最高'], label: 'FY2022', taskId: 'annual', analysisId: 1 },
+    { id: 'f-min', text: 'FY2021 结果最低且为首项', roles: ['最低', '首项'], label: 'FY2021', taskId: 'annual', analysisId: 1 },
+  ];
+  const reviewInput = { question: '比较', context: '口径已确认', plan, facts };
+  const mk = (findings, insight) => ({ answerability: 'descriptive_only', findings, ...(insight ? { insight } : {}), limitations: ['汇总结果不能解释因果。'], nextQuestions: [] });
+  const use = items => { script = items.map(clone); cursor = 0; };
+  try {
+    // Negated position labels and separate-clause roles pass on first try.
+    use([mk([{ statement: '较高分组最高不在首项，最低分组最低不在末项，二者与首末项位置关系不同。', evidenceIds: ['f-max', 'f-min'], interpretation: 'observation' }])]);
+    let before = calls, response = await post(reviewInput), body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.equal(calls - before, 1);
+    assert.equal(body.review.findings.length, 1);
+    assert.equal(body.review.answerability, 'descriptive_only');
+    assert.ok(!body.review.limitations.some(l => l.includes('已拦截')));
+
+    // A wrong role claim in its own clause is still rejected on first pass, retried once, then dropped locally.
+    use([mk([
+      { statement: '较高分组最高不在首项，数值见证据。', evidenceIds: ['f-max'], interpretation: 'observation' },
+      { statement: '最高分组同时也是末项，数值见证据。', evidenceIds: ['f-max'], interpretation: 'observation' },
+    ])]);
+    before = calls; response = await post(reviewInput); body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.equal(calls - before, 2);
+    assert.equal(body.review.findings.length, 1);
+    assert.equal(body.review.answerability, 'partial');
+    assert.ok(!JSON.stringify(body.review.findings).includes('最高分组同时也是末项'));
+
+    // Single wrong-role finding that model never fixes still fails 400 after one retry.
+    use([mk([{ statement: '最高分组同时也是末项，数值见证据。', evidenceIds: ['f-max'], interpretation: 'observation' }])]);
+    response = await post(reviewInput); body = await response.json();
+    assert.equal(response.status, 400);
+    assert.match(body.error, /极值判断缺少对应证据/);
+
+    // Comparison between two groups in one clause cites both facts (no single fact needs both roles).
+    use([mk([{ statement: '最高组高于首项组，两者水平不同。', evidenceIds: ['f-max', 'f-min'], interpretation: 'observation' }])]);
+    before = calls; response = await post(reviewInput); body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.equal(calls - before, 1);
+    assert.equal(body.review.findings.length, 1);
+
+    // Comparison citing only one side's role still fails.
+    use([mk([{ statement: '首项组高于末项组，两者水平不同。', evidenceIds: ['f-max'], interpretation: 'observation' }])]);
+    response = await post(reviewInput); body = await response.json();
+    assert.equal(response.status, 400);
+
+    // Schema failure feeds exact validate path error into the retry prompt.
+    const badSchema = mk([{ statement: '数值见证据。', evidenceIds: ['f-max'], interpretation: 'observation' }]); badSchema.limitations = [];
+    use([badSchema, mk([{ statement: '数值见证据。', evidenceIds: ['f-max'], interpretation: 'observation' }])]);
+    before = calls; response = await post(reviewInput); body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.equal(calls - before, 2);
+    assert.match(reqBodies.at(-1).messages[0].content, /output\.limitations 列表长度错误/);
+
+    // Insight bad on first pass triggers targeted rewrite; fixed on second pass -> complete, no drop note.
+    const goodInsight = { possibleMeanings: [{ statement: '年度差异可能与统计口径变化有关，仍需核对。', evidenceIds: ['f-max'] }], possibleUses: [{ statement: '建议按地区拆分核查差异集中的分组。', evidenceIds: ['f-min'] }] };
+    use([
+      mk([{ statement: '最高分组不在首项，数值见证据。', evidenceIds: ['f-max'], interpretation: 'observation' }], { ...clone(goodInsight), possibleMeanings: [{ statement: '差异约为 25%', evidenceIds: ['f-max'] }] }),
+      mk([{ statement: '最高分组不在首项，数值见证据。', evidenceIds: ['f-max'], interpretation: 'observation' }], clone(goodInsight)),
+    ]);
+    before = calls; response = await post(reviewInput); body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.equal(calls - before, 2);
+    assert.equal(body.review.insight.possibleMeanings.length, 1);
+    assert.equal(body.review.insight.possibleUses.length, 1);
+    assert.ok(!body.review.limitations.some(l => l.includes('已移除')));
+  } finally { await close(server); await close(upstream); }
+});
+
+test('计划语义校验：类别字典外筛选值触发带原因重试一次，未授权字典不进入服务端校验或模型输入', async () => {
+  const calls = [];
+  let responses = [];
+  const upstream = createServer(async (req, res) => {
+    let raw = ''; for await (const chunk of req) raw += chunk;
+    calls.push(JSON.parse(raw));
+    const next = responses.length > 1 ? responses.shift() : responses[0];
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(next) }, finish_reason: 'stop' }] }));
+  });
+  const upstreamURL = await listen(upstream);
+  const server = createServer(isolatedHandler([{ id: 'test', name: '计划测试', model: 'test-plan', apiKey: 'TEST_ONLY_SECRET', baseURL: upstreamURL + '/v1', jsonMode: true }]));
+  const url = await listen(server);
+  const dsDict = {
+    hash: 'b'.repeat(64),
+    columns: [
+      { field: 'year', typeCandidate: '数值', numeric: 3 },
+      { field: 'metric', typeCandidate: '文本', numeric: 0, categoryValues: ['revenue', 'cash_and_cash_equivalents'], categoryValuesComplete: true },
+      { field: 'value', typeCandidate: '数值', numeric: 3 },
+    ],
+  };
+  const good = clone(plan);
+  good.tasks[0].mapping = { ...mapping, filter: 'metric', value: 'revenue', from: '', to: '', unit: 'USD', timeBucket: 'none' };
+  const bad = clone(good);
+  bad.tasks[0].mapping.value = 'RevenuesFromContractWithCustomerExcludingAssessedTax';
+  const post = body => fetch(url + '/api/ai/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerId: 'test', question: '比较年度收入与现金', dataset: dsDict, ...body }) });
+  try {
+    // Authorized dictionary: checkPlan blocks value outside dictionary once, retry gets exact error, succeeds.
+    calls.length = 0; responses = [clone(bad), clone(good)];
+    let response = await post({ includeCategories: true }), body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.equal(calls.length, 2);
+    assert.equal(body.plan.tasks[0].mapping.value, 'revenue');
+    assert.match(calls[1].messages[0].content, /不在类别字典精确原值中/);
+    assert.match(calls[1].messages[0].content, /revenue/);
+
+    // Persistent hallucinated filter value fails cleanly after exactly one retry.
+    calls.length = 0; responses = [clone(bad)];
+    response = await post({ includeCategories: true }); body = await response.json();
+    assert.equal(response.status, 400, JSON.stringify(body));
+    assert.match(body.error, /不在类别字典精确原值中/);
+    assert.equal(calls.length, 2);
+
+    // Without includeCategories authorization, categoryValues never reach prompt or server checks.
+    const unsent = sanitizeDataset(dsDict, { includeCategories: false });
+    assert.equal(unsent.columns[1].categoryValues, undefined);
+    calls.length = 0; responses = [clone(bad)];
+    response = await post({ includeCategories: false });
+    assert.equal(response.status, 200);
+    assert.ok(!JSON.stringify(calls[0].messages).includes('cash_and_cash_equivalents'));
+
+    // Conflicting eq on same field (AND -> empty set) triggers targeted retry into grouping x.
+    const conflictPlan = clone(good);
+    conflictPlan.tasks[0].mapping.filter = ''; conflictPlan.tasks[0].mapping.value = '';
+    conflictPlan.tasks[0].mapping.conditions = [{ field: 'metric', operator: 'eq', value: 'revenue' }, { field: 'metric', operator: 'eq', value: 'cash_and_cash_equivalents' }];
+    const groupedPlan = clone(conflictPlan);
+    groupedPlan.tasks[0].mapping.x = 'metric'; groupedPlan.tasks[0].mapping.conditions = [];
+    calls.length = 0; responses = [clone(conflictPlan), clone(groupedPlan)];
+    response = await post({ includeCategories: true }); body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.equal(calls.length, 2);
+    assert.equal(body.plan.tasks[0].mapping.x, 'metric');
+    assert.match(calls[1].messages[0].content, /AND/);
   } finally { await close(server); await close(upstream); }
 });
 
@@ -325,9 +498,14 @@ test('参考片段有界、字段明确、标识唯一且不能伪装成证据',
   const refs = [
     { id: 'R-A', title: '业务口径.txt', source: 'file', page: 2, text: '退款率分母为已支付订单。' },
     { id: 'M-A', title: '缺失值不是零', source: 'method', text: '空值不能当作零处理。' },
+    { id: 'D-A', title: '本表缺失与完整度档案', source: 'dataset', text: '字段 revenue 缺失 3 个、非空 97 个。' },
   ];
   assert.deepEqual(sanitizeReferences(refs), refs);
   assert.deepEqual(sanitizeReferences(undefined), []);
+  assert.throws(() => sanitizeReferences([{ ...refs[2], id: 'R-B' }]), /标识与类型/);
+  assert.throws(() => sanitizeReferences([{ ...refs[2], id: 'D-Z' }]), /标识/);
+  assert.throws(() => sanitizeReferences([{ ...refs[2], page: 1 }]), /页码/);
+  assert.throws(() => sanitizeReferences([{ ...refs[1], page: 1 }]), /页码/);
   assert.throws(() => sanitizeReferences([{ ...refs[0], id: 'M-A' }]), /标识与类型/);
   assert.throws(() => sanitizeReferences([refs[0], { ...refs[0] }]), /重复/);
   assert.throws(() => sanitizeReferences([{ ...refs[0], id: 'R-Z' }]), /标识/);

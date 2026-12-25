@@ -44,7 +44,7 @@ export default function VerdictHero({ result, labels, selected, onSelect }: {
       onClick={() => onSelect(p.label)}
     />)}
    </div>
-   <span className="verdict-axis"><i>{formatNumber(max, 0)}{result.mapping.unit}</i><i>0</i></span>
+   <span className="verdict-axis"><i>{formatNumber(max, 0)}{result.mapping.unit ? ' ' + result.mapping.unit : ''}</i><i>0</i></span>
    <p className="verdict-axis-note">每根柱是一个分组；点柱定位该分组，再在下方图表或来源里核对。</p>
   </div>
  </div>

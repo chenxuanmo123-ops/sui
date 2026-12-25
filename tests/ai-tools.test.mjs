@@ -98,6 +98,14 @@ test('字段工具只返回摘要，拒绝未知列并优先尊重用户纠正�
   assert.ok(inspectField([col],'missing').error);
   assert.match(inspectField([{field:'dteday',numeric:0}],'dteday').caution,/时间分组/);
   assert.match(inspectField(dataset.columns,'country').caution,/计数/);
+  const dictCol={field:'metric',typeCandidate:'文本',numeric:0,categoryValues:['revenue','cash_and_cash_equivalents'],categoryValuesComplete:true,examples:['secret-raw-row']};
+  const authorized=inspectField([dictCol],'metric');
+  assert.deepEqual(authorized.categoryValues,['revenue','cash_and_cash_equivalents']);
+  assert.equal(authorized.categoryValuesComplete,true);
+  assert.ok(!JSON.stringify(authorized).includes('secret-raw-row'));
+  const unauthorized=inspectField([{...dictCol,categoryValuesComplete:false}],'metric');
+  assert.equal(unauthorized.categoryValues,undefined);
+  assert.match(unauthorized.caution,/禁止猜测 eq 筛选值/);
 });
 
 test('连续核查使用上轮结果，未授权的网络工具不可用，重复调用结束', async () => {

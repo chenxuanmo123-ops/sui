@@ -17,7 +17,6 @@ import { CopyChip } from './ui/CopyChip'
 import type { ExploreSession } from './ExploreView'
 import type { ExtraTable } from './sql-console'
 import type { CompareSession } from './CompareView'
-import './core.css'
 import AssistantWindow from './AssistantWindow'
 const AnalysisStart = lazy(() => import('./AnalysisStart'))
 const FieldShelf = lazy(() => import('./FieldShelf'))
@@ -59,25 +58,7 @@ const CompareView = lazy(() => import('./CompareView'))
 const AiWorkbench = lazy(() => import('./AiWorkbench'))
 type View = WorkspaceView
 
-const SHORT_LABELS = {
-  workspace:'分析', explore:'探索', compare:'对比', query:'SQL', prepare:'处理', source:'来源', branches:'分支',
-} as const
-
-const NAV_GROUPS = [
-  { label: '分析', items: [
-    { key: 'workspace', label: '分析工作台', icon: BarChart3 },
-    { key: 'explore', label: '探索分析', icon: Search },
-    { key: 'compare', label: '对比诊断', icon: ListChecks },
-    { key: 'query', label: 'SQL 查询', icon: Database },
-  ] },
-  { label: '数据', items: [
-    { key: 'prepare', label: '数据处理', icon: Settings2 },
-    { key: 'source', label: '数据与来源', icon: ShieldCheck },
-  ] },
-  { label: '记录', items: [
-    { key: 'branches', label: '分析分支', icon: GitBranch },
-  ] },
-] as const
+import DeckNav from './DeckNav'
 
 const VIEW_META: Record<View, { group: string; title: string; hint: string; description: string }> = {
   workspace: { group: '分析', title: '分析工作台', hint: '体检、提问、计算与证据', description: '体检、提问、计算与证据。' },
@@ -797,13 +778,7 @@ export default function App() {
         <span className="deck-brand-text"><strong>数鉴</strong><small>有据可查</small></span>
       </a>
       <button className="deck-new" onClick={newAnalysis}><Plus size={15}/><span>新建分析</span></button>
-      <nav className="deck-nav" aria-label="功能导航">
-        {NAV_GROUPS.map(group => <div className="deck-nav-group" key={group.label}>
-          {group.items.map(({ key, label, icon: Icon }) => <button key={key} className={'deck-nav-item'+(view===key?' active':'')} aria-label={label} title={label} aria-current={view===key?'page':undefined} onClick={()=>setView(key as View)}>
-            <Icon size={15}/><span>{label}</span><span className="nav-short">{SHORT_LABELS[key]}</span>{key==='branches'&&history.length>0&&<b>{history.length}</b>}
-          </button>)}
-        </div>)}
-      </nav>
+      <DeckNav view={view} onSelect={setView} branchCount={history.length} />
       <div className="deck-tail">
         {dataset && <button className="deck-dataset" onClick={()=>setView('workspace')} title={dataset.title}>
           <FileSpreadsheet size={14}/><span>{dataset.title}</span><small>{dataset.rows.length.toLocaleString()} 行</small>

@@ -4,96 +4,28 @@
    Bands, tables, step rows and code stay square — the structure is unchanged. */
 
 /* controls */
-.primary,
-.secondary,
-.text-button,
-.icon-button,
-.segmented button,
-.tabs button,
-.deck-new,
-.deck-pill,
-.deck-model,
-.deck-icon,
-.deck-save summary,
-.tray-formats button,
-.tray-sources .text-button,
-.chart-bottom-actions .text-button,
-.sheet-jump button,
-.result-navigation button,
-.analysis-thread-items button,
-.ai-starters button,
-.ai-msg-actions button,
-.export-menu > summary,
-.export-list button {
+.primary, .secondary, .text-button, .icon-button, .segmented button, .tabs button, .deck-new, .deck-pill, .deck-model, .deck-icon, .deck-save summary, .tray-formats button, .sheet-jump button, .result-navigation button, .analysis-thread-items button, .ai-starters button, .ai-msg-actions button, .export-menu > summary, .export-list button {
   border-radius: var(--radius-control) !important;
 }
 
 /* small cards and tiles */
-.question-card,
-.panel,
-.bundle-result,
-.result-sheet-head,
-.sheet-stats > div,
-.scope-summary,
-.branch-row,
-.metric,
-.deck-tray,
-.deck-drop,
-.selected-group,
-.group-context-empty,
-.canvas-data-preview,
-.insight-brief,
-.next-cuts,
-.import-origin,
-.ai-msg,
-.ai-connection {
+.question-card, .panel, .bundle-result, .result-sheet-head, .sheet-stats > div, .scope-summary, .branch-row, .metric, .selected-group, .group-context-empty, .canvas-data-preview, .insight-brief, .next-cuts, .import-origin, .ai-msg, .ai-connection {
   border-radius: var(--radius-panel) !important;
 }
 
 /* floating surfaces */
-.assistant-window,
-.assistant-window.is-docked:not(.expanded),
-.assistant-window.expanded,
-dialog,
-.import-dialog,
-.model-dialog,
-.viz-dialog,
-.command-palette,
-.export-popover,
-.help-dialog {
+.assistant-window, .assistant-window.is-docked:not(.expanded), .assistant-window.expanded, dialog, .import-dialog, .model-dialog, .viz-dialog, .export-popover, .help-dialog {
   border-radius: var(--radius-dialog) !important;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, .55) !important;
 }
 
 /* pills and status chips */
-.status-pill,
-.ui-pill,
-.tag,
-.deck-nav-item b,
-.ai-tab-count,
-.evidence-chip,
-.specimen-state,
-.rate-summary small {
+.ui-pill, .tag, .deck-nav-item b, .ai-tab-count, .specimen-state {
   border-radius: var(--radius-pill) !important;
 }
 
 /* keep the structural layers square */
-.sheet-block,
-.sheet-step,
-.ledger-row,
-.verdict-hero,
-.result-workspace,
-.bundle-heading,
-.dataset-ribbon,
-.workspace-section,
-pre,
-code,
-table,
-tr,
-td,
-th {
+.sheet-block, .sheet-step, .ledger-row, .verdict-hero, .result-workspace, .dataset-ribbon, .workspace-section, pre, code, table, tr, td, th {
   border-radius: 0 !important;
 }
 
 /* Keep the word "问题" whole; the line may still break before it. */
-.deck-lead h1 .nowrap { white-space: nowrap; }

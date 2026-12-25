@@ -5,6 +5,7 @@ import { aiRequest, appendHistory, askStream, buildHistoryTurn, datasetContext, 
 import type { ConfirmedRoles, ExecutionOptions, HistoryTurn, KnowledgeAnswer, Task, TaskProgress, Fact, PlanExecution, PlanResponse, Review, ReviewResponse, WebLookupResponse } from './ai';
 import { REFERENCE_LIMITS, readReferenceFile, referenceKey, referenceQuery, retrieveReferences, reviewReferencesFor } from './references';
 import { KNOWLEDGE_BASE } from './knowledge';
+import { buildDatasetReferenceDocs } from './dataset-profile';
 import type { ReferenceDoc, ReferenceExcerpt } from './references';
 import { aggregateNames } from './data';
 import type { Analysis, Dataset, Mapping } from './data';
@@ -211,26 +212,29 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const inputRef = useRef(inputKey); inputRef.current = inputKey;
   const stale = Boolean(planned && inputKey !== plannedInput);
   const filterWarnings = useMemo(() => dataset && planned && !stale ? inspectPlanFilters(dataset, planned.plan) : [], [dataset, planned, stale]);
+  // Local Dataset Profile cards join uploaded files in the same hybrid search.
+  const profileDocs = useMemo(() => dataset ? buildDatasetReferenceDocs(dataset, confirmedRoles, fieldLabels) : [], [dataset, confirmedRoles, fieldLabels]);
+  const allRefDocs = useMemo(() => [...profileDocs, ...referenceDocs], [profileDocs, referenceDocs]);
   // Retrieval is local and deterministic: same question + same docs -> same excerpts.
-  const semantic = useMemo(()=>createSearch(), [dataset?.loadedAt, dataset?.fingerprint, referenceDocs]);
+  const semantic = useMemo(()=>createSearch(), []);
   useEffect(()=>()=>semantic.dispose(),[semantic]);
   useEffect(()=>{ if(vectors) semantic.warm() },[semantic,vectors]);
   const query = referenceQuery(question, requestContext);
   const [previewOpen,setPreviewOpen]=useState(false);
   const [preview,setPreview]=useState<{query:string;docs:ReferenceDoc[];hits:ReferenceExcerpt[];count:number}>();
-  useEffect(()=>setPreview(undefined),[referenceDocs]);
-  const match = vectors && preview?.query===query && preview.docs===referenceDocs ? preview : undefined;
-  const references = useMemo(()=>match?.hits ?? retrieveReferences(referenceDocs,query),[match,referenceDocs,query]);
+  useEffect(()=>setPreview(undefined),[allRefDocs]);
+  const match = vectors && preview?.query===query && preview.docs===allRefDocs ? preview : undefined;
+  const references = useMemo(()=>match?.hits ?? retrieveReferences(allRefDocs,query),[match,allRefDocs,query]);
   useEffect(()=>{
     if(!vectors || !previewOpen || busy || match) return;
     const c=new AbortController();
     const timer=setTimeout(()=>{
-      void semantic.search(referenceDocs,query,c.signal).then(result=>{
-        if(!c.signal.aborted) setPreview({...result,query,docs:referenceDocs});
+      void semantic.search(allRefDocs,query,c.signal).then(result=>{
+        if(!c.signal.aborted) setPreview({...result,query,docs:allRefDocs});
       }).catch(()=>{ /* Preview cancelled by editing or submitting the question. */ });
     },450);
     return ()=>{clearTimeout(timer);c.abort();};
-  },[semantic,referenceDocs,query,previewOpen,busy,vectors,match]);
+  },[semantic,allRefDocs,query,previewOpen,busy,vectors,match]);
 
   useEffect(() => () => { controller.current?.abort(); lookupController.current?.abort(); askController.current?.abort(); version.current++; }, []);
   // Public background lookup: only on an explicit click, only the question the
@@ -382,11 +386,11 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       if(requestContext.length>5000) throw new Error('背景与追问范围合计超过 5000 字，请缩短业务背景后重新规划。');
       const target = referenceQuery(asked,requestContext);
       const selection = target===query && match ? match : vectors
-        ? await semantic.search(referenceDocs,target,c.signal)
-        : { hits:retrieveReferences(referenceDocs,target), count:0 };
+        ? await semantic.search(allRefDocs,target,c.signal)
+        : { hits:retrieveReferences(allRefDocs,target), count:0 };
       if (c.signal.aborted || current !== version.current || key !== inputRef.current) return;
       const excerpts=selection.hits;
-      if(vectors && !match) setPreview({...selection,query:target,docs:referenceDocs});
+      if(vectors && !match) setPreview({...selection,query:target,docs:allRefDocs});
       const mode=selection.count ? '本地 BGE + BM25 · 检索 '+selection.count+' 段' : vectors ? '向量检索未完成，已回退到关键词检索' : '关键词检索';
       const notice=mode+' · 选用 '+excerpts.length+' 段';
       setRetrieval(notice);
@@ -547,7 +551,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       <details><summary>查看传给模型的计算事实</summary><ul>{facts.map(fact => <li className="ai-fact" key={fact.id}>{fact.id}：{fact.text}</li>)}</ul></details>
       {reviewReferences.length > 0 && <details className="ai-reference-sent">
         <summary>本次参考的本地资料</summary>
-        <ul>{reviewReferences.map(ref => <li key={ref.id}><b>{ref.title}</b>{ref.page ? ' · 第 ' + ref.page + ' 页' : ''}{ref.source === 'method' ? ' · 内置知识库' : ' · 上传资料'}<code>{ref.id}</code><p>{ref.text.length > 300 ? ref.text.slice(0, 300) + '…' : ref.text}</p></li>)}</ul>
+        <ul>{reviewReferences.map(ref => <li key={ref.id}><b>{ref.title}</b>{ref.page ? ' · 第 ' + ref.page + ' 页' : ''}{ref.source === 'method' ? ' · 内置知识库' : ref.source === 'dataset' ? ' · 本表档案' : ' · 上传资料'}<code>{ref.id}</code><p>{ref.text.length > 300 ? ref.text.slice(0, 300) + '…' : ref.text}</p></li>)}</ul>
         <p>这些摘录帮助核对口径与限制，不是计算证据。解读结果中的编号与上方条目对应。</p>
       </details>}
       <div className="ai-limits"><strong>仍需注意</strong><ul>{review.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul></div>
@@ -707,8 +711,8 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
                   {referenceDocs.length > 0 && <ul className="ai-reference-docs">{referenceDocs.map(doc => <li key={doc.id}><FileText size={14} /><span>{doc.name}<small>{doc.chunks.length} 段 · {doc.chars.toLocaleString()} 字符</small></span><button type="button" className="icon-button" aria-label={'移除参考资料 ' + doc.name} onClick={() => removeReference(doc.id)} disabled={!!busy}><X size={14} /></button></li>)}</ul>}
                 </div>
                 <div className="ai-reference-hits" aria-live="polite"><strong>与当前问题相关的摘录</strong>
-                  {vectors && <small>{!match?'正在本地匹配语义，摘录可能变化':match.count?'已结合本地语义检索':'语义检索未完成，使用关键词匹配'}</small>}<small className="ai-reference-kb">内置知识库 v{KNOWLEDGE_BASE.version} · {KNOWLEDGE_BASE.entries.length} 条规范与口径提示，按问题检索，只发送命中的片段</small>
-                  {references.length ? references.map(ref => <article key={ref.id}><div><span className="tag">{ref.source === 'file' ? '上传资料' : '内置知识库'}</span><b>{ref.title}</b>{ref.page ? <small>第 {ref.page} 页</small> : null}<code>{ref.id}</code></div><p>{ref.text.length > 260 ? ref.text.slice(0, 260) + '…' : ref.text}</p></article>) : <p className="ai-reference-empty">当前问题没有匹配到上传资料或内置知识库条目，不会额外发送参考资料。</p>}
+                  {vectors && <small>{!match?'正在本地匹配语义，摘录可能变化':match.count?'已结合本地语义检索':'语义检索未完成，使用关键词匹配'}</small>}<small className="ai-reference-kb">内置知识库 v{KNOWLEDGE_BASE.version} · {KNOWLEDGE_BASE.entries.length} 条规范与口径提示 + {profileDocs.length} 张本表体检档案卡（仅含字段名与计数摘要），按问题检索，只发送命中的片段</small>
+                  {references.length ? references.map(ref => <article key={ref.id}><div><span className="tag">{ref.source === 'file' ? '上传资料' : ref.source === 'dataset' ? '本表档案' : '内置知识库'}</span><b>{ref.title}</b>{ref.page ? <small>第 {ref.page} 页</small> : null}<code>{ref.id}</code></div><p>{ref.text.length > 260 ? ref.text.slice(0, 260) + '…' : ref.text}</p></article>) : <p className="ai-reference-empty">当前问题没有匹配到上传资料、本表档案或内置知识库条目，不会额外发送参考资料。</p>}
                   {references.length > 0 && <p className="ai-reference-note">检索在浏览器本地完成。{vectors && !match ? "当前为关键词预览，提交时将按语义重新筛选摘录并发送给模型。" : "匹配摘录会随计划和解读发送给模型。"}模型引用时必须使用已有编号，且不能把资料当作计算证据。</p>}
                 </div>
               </details>
@@ -737,7 +741,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
           {filterWarnings.length > 0 && <div className="ai-execution-warnings ai-preflight-warnings" role="status"><strong>计算前发现筛选问题</strong><ul>{filterWarnings.map(warning => <li key={warning.taskId}><b>{warning.title}</b>：{warning.message}</li>)}</ul><p>仅在本地检查等值筛选与空值条件，不额外发送原始值，也不自动改写计划。其他任务仍可计算；范围、分桶和有效数值以真实 SQL 结果为准。</p></div>}
           {p.tasks.length > 0 && <><ol className="ai-tasks">{p.tasks.map(t => <li key={t.id}><strong>{t.title}</strong><p>{t.rationale}</p><div className="ai-task-mapping">{t.chart === 'scatter' ? <><span>散点：横轴 {labels.field(t.scatter.x)} × 纵轴 {labels.field(t.scatter.y)}</span>{t.scatter.filter && <span>筛选：{labels.field(t.scatter.filter)} = {t.scatter.value}</span>}<span>计算：当前筛选下全部有效配对的 Pearson r，仅描述线性同步，不是因果或预测</span></> : t.chart === 'heatmap' ? <><span>热力图：横轴 {labels.field(t.heatmap.x)} × 纵轴 {labels.field(t.heatmap.y)}</span><span>指标：{labels.field(t.heatmap.metric)} · {aggregateNames[t.heatmap.aggregate]}</span>{t.heatmap.filter && <span>筛选：{labels.field(t.heatmap.filter)} = {t.heatmap.value}</span>}<span>计算：每个维度组合的真实聚合值；数据中不存在的组合留空，不按 0 处理，也不能推断未出现的组合</span></> : t.chart === 'pie' ? <><span>饼图：分组 {labels.field(t.pie.x)}</span><span>指标：{labels.field(t.pie.metric)} · {aggregateNames[t.pie.aggregate]}</span>{t.pie.filter && <span>筛选：{labels.field(t.pie.filter)} = {t.pie.value}</span>}<span>计算：当前筛选下各分组占总和的比例；范围外记录不计入，占比不是因果或总体份额</span></> : <><span>分组：{labels.field(t.mapping.x)}{t.mapping.timeBucket && t.mapping.timeBucket !== 'none' ? '（按' + (t.mapping.timeBucket === 'month' ? '月' : '年') + '）' : ''}</span><span>指标：{labels.field(t.mapping.metric)} · {t.mapping.rate ? '比例（%）' : aggregateNames[t.mapping.aggregate]}</span>{t.mapping.rate && <span>分子：{labels.field(t.mapping.metric)} = {JSON.stringify(t.mapping.rate.successValue)}；分母：{JSON.stringify(t.mapping.rate.eligibleValues)}；未知结果排除</span>}<span>单位：{t.mapping.unit || '未确认'}</span><span>分组范围：{t.mapping.from || '不限'} → {t.mapping.to || '不限'}</span>{t.mapping.filter && <span>筛选：{labels.field(t.mapping.filter)} = {t.mapping.value}</span>}{t.mapping.conditions?.map((c, i) => <span key={i}>{labels.field(c.field)} {conditionOperator(c.operator)}{conditionIsBlank(c.operator) ? '' : ' ' + c.value}</span>)}</>}</div></li>)}</ol><label className="ai-check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} disabled={stale || !!busy} />我已核对行粒度、指标含义、单位、筛选与汇总方式，允许按此计划计算</label><button className="primary" type="button" onClick={() => void execute()} disabled={!confirmed || stale || !!busy || loading || (hasExecuted && !pendingTaskIds)}>{pendingTaskIds ? (resumePending ? '确认并继续未完成任务' : '确认修正并重算失败任务') : '确认计划并计算'}<ChevronRight size={16} /></button></>}
           {p.limitations.length > 0 && <div className="ai-limits"><strong>本次分析的边界</strong><ul>{p.limitations.map((v, i) => <li key={i}>{v}</li>)}</ul></div>}
-          {(planned.references?.length ?? 0) > 0 && <details className="ai-reference-sent"><summary>本次计划已发送的参考资料</summary><ul>{planned.references?.map(ref => <li key={ref.id}><b>{ref.title}</b>{ref.page ? ' · 第 ' + ref.page + ' 页' : ''}{ref.source === 'method' ? ' · 内置知识库' : ' · 上传资料'}<code>{ref.id}</code></li>)}</ul><p>资料只用于口径与限制提示，未作为计算证据。</p></details>}
+          {(planned.references?.length ?? 0) > 0 && <details className="ai-reference-sent"><summary>本次计划已发送的参考资料</summary><ul>{planned.references?.map(ref => <li key={ref.id}><b>{ref.title}</b>{ref.page ? ' · 第 ' + ref.page + ' 页' : ''}{ref.source === 'method' ? ' · 内置知识库' : ref.source === 'dataset' ? ' · 本表档案' : ' · 上传资料'}<code>{ref.id}</code></li>)}</ul><p>资料只用于口径与限制提示，未作为计算证据。</p></details>}
         </div>}
         {repairChanges.length > 0 && <details className="ai-repair-changes" open><summary>修正口径对照 · 第 {repairRounds} 轮</summary>{repairChanges.map((change, i) => <article key={i}><strong>{change.title}</strong><p>修正前</p><p className="ai-repair-mapping">{change.before}</p><p>待确认口径</p><p className="ai-repair-mapping">{change.after}</p></article>)}<p>{pendingTaskIds ? (resumePending ? '计算已停止。确认后继续剩余任务，成功结果保留。' : '尚未执行修正计划。核对上方计划并勾选确认后，仅重算失败任务。') : '修正计划已经执行；本轮结果与保留结果分别绑定各自的真实计算证据。'}</p></details>}
         {executionFailures.length > 0 && <div className="ai-execution-warnings ai-failure-recovery" role="status"><strong>计算失败的任务</strong><ul>{executionFailures.map(f => <li key={f.taskId}><b>{f.title}</b>：{f.error}</li>)}</ul><p>成功结果保留。AI 可依据真实错误提出修正，核对新口径后重算；每次分析最多请求两轮修正。</p><button className="secondary" type="button" onClick={() => void repair()} disabled={stale || !!busy || loading || !!pendingTaskIds || repairRounds >= 2}>{busy === 'repair' ? '正在修正…' : pendingTaskIds ? (resumePending ? '请先继续未完成任务' : '请先确认上方修正计划') : repairRounds >= 2 ? '已达到两轮修正上限，请补充口径后重新规划' : '让 AI 修正失败任务'}</button></div>}

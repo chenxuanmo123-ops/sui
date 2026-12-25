@@ -1,7 +1,7 @@
 import { conform, validate } from './contracts.mjs';
 
 export class StructuredOutputError extends Error {
-  constructor(kind) { super(kind); this.kind = kind; }
+  constructor(kind, detail = '') { super(detail || kind); this.kind = kind; this.detail = detail || kind; }
 }
 
 // Accept one complete object, including an otherwise unchanged object surrounded
@@ -31,15 +31,15 @@ export function parseStructuredContent(content, schema) {
         if (depth === 0) { candidates.push(text.slice(start, i + 1)); start = -1; }
       }
     }
-    if (start >= 0 || candidates.length !== 1) throw new StructuredOutputError('format');
+    if (start >= 0 || candidates.length !== 1) throw new StructuredOutputError('format', 'JSON 解析失败：未闭合或包含多个对象');
     try { result = JSON.parse(candidates[0]); }
-    catch { throw new StructuredOutputError('format'); }
+    catch { throw new StructuredOutputError('format', 'JSON 语法错误'); }
   }
   // Only keys the schema declares survive; a provider's own envelope fields or
   // an explicit null for an unused optional block are dropped rather than
   // failing an answer that is otherwise complete.
   const shaped = conform(result, schema);
   try { validate(shaped, schema); }
-  catch { throw new StructuredOutputError('schema'); }
+  catch (error) { throw new StructuredOutputError('schema', error instanceof Error ? error.message : '字段不符合 schema'); }
   return shaped;
 }

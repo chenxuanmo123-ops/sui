@@ -93,7 +93,7 @@ describe('参考资料切分与检索', () => {
     expect(retrieveReferences([], '量子色动力学的胶子禁闭')).toEqual([])
   })
 
-  it('限制条数、每篇最多两段、编号稳定且不重复', () => {
+  it('限制条数、上传附件每篇最多两段且方法标题不重复、编号稳定且不重复', () => {
     const long: ReferenceDoc = {
       ...doc({ id: 'file-long', name: '长文.txt', chars: 4000 }),
       chunks: Array.from({ length: 6 }, (_, index) => ({ page: index + 1, text: '退款率按订单数计算，分母为已支付订单。' + index })),
@@ -101,9 +101,11 @@ describe('参考资料切分与检索', () => {
     const hits = retrieveReferences([long, doc()], '退款率的分母怎么算')
     expect(hits.length).toBeLessThanOrEqual(REFERENCE_LIMITS.retrieved)
     expect(hits.filter(hit => hit.source === 'file').length).toBeLessThanOrEqual(3)
-    expect(hits.filter(hit => hit.source === 'method').length).toBeLessThanOrEqual(2)
+    const methods = hits.filter(hit => hit.source === 'method')
+    expect(methods.length).toBeLessThanOrEqual(REFERENCE_LIMITS.retrieved)
+    expect(new Set(methods.map(hit => hit.title)).size).toBe(methods.length)
     expect(new Set(hits.map(hit => hit.id)).size).toBe(hits.length)
-    for (const hit of hits) expect(hit.id).toMatch(/^[RM]-[A-F]$/)
+    for (const hit of hits) expect(hit.id).toMatch(/^[RMD]-[A-F]$/)
     expect(hits.find(hit => hit.source === 'file')?.page).toBe(1)
   })
 

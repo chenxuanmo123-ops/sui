@@ -23,7 +23,7 @@ AI Web 网页开发挑战赛参赛作品，赛道为 **AI 数据分析与可视�
 ## 当前状态（2026-11-07 核对）
 
 - 仓库：`chenxuanmo123-ops/sui`；线上：<https://sui-ae9.pages.dev/>，前端与同源 AI 接口均由 Cloudflare Pages 提供。
-- 服务端模型已配置（DeepSeek `deepseek-chat`）；`/api/health` 返回 `aiConfigured:true`。
+- 服务端模型已配置（DeepSeek `deepseek-flash`）；`/api/health` 返回 `aiConfigured:true`。
 - 验证基线：`tsc -b` 与 `npm run build` 通过；`test:core` 228、`test:ai` 49、`test:evaluation` 14、`test:production` 33；公网 `verify:public` 7/7。
 - 未完成：AI 流式输出、向量语义检索、通用自主 Agent 调度、跨设备云端工作区。MCP 暂缓。
 - 测试通过不等于模型对所有数据都准确；对外说明时区分自动测试、测试替身与真实模型验收。

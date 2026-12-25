@@ -7,10 +7,6 @@
   from { background-position: 0 0, 0 0; }
   to { background-position: 54px 54px, 54px 54px; }
 }
-@keyframes obs-grid-drift-sm {
-  from { background-position: 0 0, 0 0; }
-  to { background-position: 44px 44px, 44px 44px; }
-}
 @keyframes obs-orbit-rev { to { transform: rotate(-360deg); } }
 @keyframes obs-float {
   0%, 100% { transform: translate3d(0, 0, 0); }
@@ -24,11 +20,6 @@
   from { opacity: .72; transform: translateY(18px); }
   to { opacity: 1; transform: translateY(0); }
 }
-@keyframes obs-scanline {
-  0% { top: -12%; opacity: 0; }
-  10%, 74% { opacity: .55; }
-  100% { top: 108%; opacity: 0; }
-}
 @keyframes obs-headline-glow {
   0%, 100% { opacity: .55; }
   50% { opacity: .9; }
@@ -36,9 +27,6 @@
 @keyframes obs-button-sheen {
   from { transform: translateX(-130%) skewX(-18deg); }
   to { transform: translateX(230%) skewX(-18deg); }
-}
-@keyframes obs-dash {
-  to { stroke-dashoffset: -60; }
 }
 
 /* ---------- opening frame ----------
@@ -61,25 +49,19 @@
   place-items: center;
   overflow: hidden;
   pointer-events: none;
-  background: radial-gradient(120% 92% at 50% 44%, #0e1828 0%, #070b13 56%, #04060b 100%);
   animation: boot-cover 160ms ease-out both;
 }
 .boot-intro.is-leaving { animation: boot-leave 420ms cubic-bezier(.4, 0, .2, 1) both; }
 .boot-grid {
   position: absolute;
   inset: -12%;
-  background-image:
-    linear-gradient(rgba(127,203,221, .055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(127,203,221, .055) 1px, transparent 1px);
   background-size: 54px 54px;
   -webkit-mask-image: radial-gradient(66% 58% at 50% 46%, #000 18%, transparent 78%);
   mask-image: radial-gradient(66% 58% at 50% 46%, #000 18%, transparent 78%);
-  animation: obs-grid-drift 48s linear infinite;
 }
 .boot-veil {
   position: absolute;
   inset: 0;
-  background: radial-gradient(44% 38% at 50% 46%, rgba(240,160,60, .13), transparent 70%);
 }
 .boot-intro::after {
   content: "";
@@ -87,47 +69,39 @@
   right: 0;
   left: 0;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(127,203,221, .4), transparent);
   animation: boot-scan 1.15s ease-in-out both;
 }
 .boot-stage { position: relative; display: grid; justify-items: center; align-content: center; width: min(340px, 78vw); min-height: 240px; }
 .boot-ring { position: absolute; top: 50%; left: 50%; border-radius: 50%; }
-.boot-ring-a { width: 210px; height: 210px; margin: -105px 0 0 -105px; border: 1px solid rgba(127,203,221, .16); }
+.boot-ring-a { width: 210px; height: 210px; margin: -105px 0 0 -105px; border: 1px solid rgba(47, 93, 98, 0.26); }
 .boot-ring-b {
   width: 164px; height: 164px; margin: -82px 0 0 -82px;
-  border: 1px dashed rgba(127,203,221, .3);
-  animation: obs-spin 22s linear infinite;
+  border: 1px dashed rgba(47, 93, 98, 0.40);
 }
 .boot-ring-c {
   width: 120px; height: 120px; margin: -60px 0 0 -60px;
   border: 1px solid rgba(183, 166, 255, .16);
-  animation: obs-orbit-rev 34s linear infinite;
 }
 .boot-sweep {
   position: absolute;
   top: 50%; left: 50%;
   width: 210px; height: 210px; margin: -105px 0 0 -105px;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 0deg, rgba(127,203,221, .34) 44deg, transparent 92deg);
   -webkit-mask-image: radial-gradient(circle, transparent 62%, #000 63%, #000 71%, transparent 72%);
   mask-image: radial-gradient(circle, transparent 62%, #000 63%, #000 71%, transparent 72%);
-  animation: obs-spin 3.4s linear infinite;
 }
 .boot-mark {
   position: relative;
-  color: #f4f7ff;
   font-size: 44px;
   font-weight: 700;
   letter-spacing: .2em;
   line-height: 1;
   text-indent: .2em;
-  text-shadow: 0 0 34px rgba(240,160,60, .45);
   animation: boot-mark-in 820ms cubic-bezier(.22, 1, .36, 1) both;
 }
 .boot-caption {
   position: relative;
   margin-top: 20px;
-  color: #94a8c1;
   font-family: var(--obs-mono);
   font-size: 9px;
   letter-spacing: .26em;
@@ -139,7 +113,6 @@
   width: 132px;
   height: 1px;
   margin-top: 40px;
-  background: rgba(127,203,221, .16);
   overflow: hidden;
 }
 .boot-track > i {
@@ -158,7 +131,7 @@
   display: flex;
   justify-content: center;
   gap: 26px;
-  color: #63758c;
+  color: #575147;
   font-family: var(--obs-mono);
   font-size: 9px;
   letter-spacing: .14em;
@@ -175,33 +148,13 @@
 .workspace-welcome .welcome-field::before { animation: obs-grid-drift 48s linear infinite; }
 .welcome-glow-a { animation: obs-float 15s ease-in-out infinite, obs-headline-glow 9s ease-in-out infinite; }
 .welcome-glow-b { animation: obs-float-soft 18s ease-in-out infinite reverse; }
-.welcome-copy { animation: obs-rise 620ms var(--obs-ease) both; }
 
 /* Choreographed hand-off: the deck only performs its entrance once the opening
    frame starts dissolving, so the two movements read as one sequence. */
-@keyframes welcome-copy-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-@keyframes welcome-line-in { from { opacity: 0; transform: translateY(.2em); clip-path: inset(0 0 108% 0); } to { opacity: 1; transform: none; clip-path: inset(-14% -10% -14% -10%); } }
-@keyframes welcome-intake-in { from { opacity: 0; transform: translateY(26px) scale(.986); } to { opacity: 1; transform: none; } }
 @keyframes welcome-rule-in { from { opacity: 0; transform: scaleX(.86); transform-origin: left center; } to { opacity: 1; transform: none; } }
 html[data-intro="done"] .welcome-bar { animation: welcome-rule-in 640ms 40ms var(--obs-ease) both; }
-html[data-intro="done"] .welcome-copy { animation: welcome-copy-in 760ms 70ms var(--obs-ease) both; }
-html[data-intro="done"] .welcome-copy h1 { animation: welcome-line-in 880ms 120ms var(--obs-ease) both; }
-html[data-intro="done"] .welcome-copy > p { animation: welcome-copy-in 640ms 320ms var(--obs-ease) both; }
-html[data-intro="done"] .welcome-steps li { animation: obs-rise 620ms var(--obs-ease) both; }
-html[data-intro="done"] .welcome-steps li:nth-child(1) { animation-delay: 380ms; }
-html[data-intro="done"] .welcome-steps li:nth-child(2) { animation-delay: 460ms; }
-html[data-intro="done"] .welcome-steps li:nth-child(3) { animation-delay: 540ms; }
-html[data-intro="done"] .welcome-features article { animation: obs-rise 620ms var(--obs-ease) both; }
-html[data-intro="done"] .welcome-features article:nth-child(1) { animation-delay: 430ms; }
-html[data-intro="done"] .welcome-features article:nth-child(2) { animation-delay: 510ms; }
-html[data-intro="done"] .welcome-features article:nth-child(3) { animation-delay: 590ms; }
-html[data-intro="done"] .intake-area { animation: welcome-intake-in 820ms 240ms var(--obs-ease) both; }
-html[data-intro="done"] .welcome-bottom { animation: welcome-copy-in 700ms 640ms var(--obs-ease) both; }
-html[data-intro="done"] .public-entry-source { animation: welcome-copy-in 560ms 480ms var(--obs-ease) both; }
 
 /* the intake aperture keeps breathing even when the pointer is away */
-.intake-aperture .aperture-ring { animation: obs-spin 26s linear infinite; }
-.intake-aperture .aperture-core { animation: obs-pulse 5.6s ease-in-out infinite; }
 
 /* ---------- shared empty stage ---------- */
 .empty-stage-grid { animation: obs-grid-drift 52s linear infinite; }
@@ -232,8 +185,6 @@ html[data-intro="done"] .public-entry-source { animation: welcome-copy-in 560ms 
 
 /* ---------- SQL query deck ---------- */
 .sql-head { animation: obs-rise 520ms var(--obs-ease) both; }
-.sql-head-grid { animation: obs-grid-drift-sm 46s linear infinite; }
-.sql-head-orbit span { animation: obs-spin 44s linear infinite; }
 .sql-head-orbit span:nth-child(2) { animation: obs-orbit-rev 58s linear infinite; }
 .sql-head-orbit span:nth-child(3) { animation: obs-spin 30s linear infinite; }
 .sql-head::after {
@@ -246,28 +197,18 @@ html[data-intro="done"] .public-entry-source { animation: welcome-copy-in 560ms 
   height: 26%;
   background: linear-gradient(180deg, transparent, rgba(240,160,60, .055), transparent);
   pointer-events: none;
-  animation: obs-scanline 11s ease-in-out infinite;
 }
-.sql-dot { animation: obs-blink 2.6s ease-in-out infinite; }
 .sql-editor-chrome { position: relative; }
 .sql-template-row button,
 .sql-scope-switch button,
 .sql-field-list button { transition: background 150ms, border-color 150ms, color 150ms, transform 150ms var(--obs-ease); }
 .sql-template-row button:active { transform: scale(.975); }
-.sql-idle-ring { animation: obs-spin 34s linear infinite; }
 .sql-idle-ring.ring-b { animation: obs-orbit-rev 48s linear infinite; }
 .sql-idle-ring.ring-c { animation: obs-spin 22s linear infinite; }
-.sql-idle-scan { animation: obs-spin 8.5s linear infinite; }
-.sql-idle-core { animation: obs-pulse 5.2s ease-in-out infinite; }
-.sql-idle-label { animation: obs-blink 3.2s ease-in-out infinite; }
 .sql-result { animation: obs-rise 380ms var(--obs-ease) both; }
 .sql-no-rows { animation: obs-rise 420ms var(--obs-ease) both; }
 
 /* ---------- header and rail: quiet instrument life ---------- */
-.app-header::after { animation: obs-headline-glow 8s ease-in-out infinite; }
-.rail-ai-dot { animation: obs-pulse 4.8s ease-in-out infinite; }
-.rail-ai[data-state="off"] .rail-ai-dot { animation: none; }
-.app-rail .brand-mark { animation: obs-headline-glow 7s ease-in-out infinite; }
 
 /* CTA sheen for the new stage buttons; ::after is inert until hover */
 .empty-stage-actions .primary { position: relative; overflow: hidden; }
@@ -304,18 +245,7 @@ html[data-intro="done"] .public-entry-source { animation: welcome-copy-in 560ms 
    animated: a transform on a sticky ancestor would break its pinning. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .content > .panel,
-    .content > .workbench,
-    .content > .empty-stage,
-    .content > .page-heading.is-ledger,
-    .workspace-section > .panel,
-    .sql-stage > section,
-    .result-stage-main > *,
-    .insight-sections > .insight-section,
-    .analysis-thread,
-    .source-summary,
-    .review-main > *,
-    .review-aside > * {
+    .content > .panel, .content > .workbench, .content > .empty-stage, .content > .page-heading.is-ledger, .workspace-section > .panel, .sql-stage > section, .result-stage-main > *, .insight-sections > .insight-section, .analysis-thread, .review-main > *, .review-aside > * {
       animation: obs-scroll-rise linear both;
       animation-timeline: view();
       animation-range: entry 0% entry 55%;
@@ -335,19 +265,7 @@ html[data-intro="done"] .public-entry-source { animation: welcome-copy-in 560ms 
     scroll-behavior: auto !important;
   }
   .boot-intro { display: none !important; }
-  .empty-stage-copy > *,
-  .empty-stage-art,
-  .sql-head,
-  .sql-result,
-  .sql-no-rows,
-  .welcome-copy,
-  .welcome-copy h1,
-  .welcome-steps li,
-  .welcome-features article,
-  .welcome-bar,
-  .welcome-bottom,
-  .intake-area,
-  .public-entry-source {
+  .empty-stage-copy > *, .empty-stage-art, .sql-head, .sql-result, .sql-no-rows, .welcome-bar {
     opacity: 1 !important;
     transform: none !important;
     clip-path: none !important;

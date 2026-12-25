@@ -1,63 +1,15 @@
-/* Single source of truth for colour.
-   Loaded last, so it wins over the eleven earlier :root blocks that each
-   redefined the same six variables. From now on a colour is defined here and
-   nowhere else.
-
-   Decisions:
-   - five-step elevation ladder, neighbouring steps at least ~4% apart in
-     lightness, so "dark on dark" stops reading as one flat sheet;
-   - primary is copper #f0a03c, not blue and not green;
-   - chart hues live in chart-palette.ts and are colour-blind safe. */
+/* Shared non-color theme tokens that are not redefined by the light theme.
+   Color tokens and their legacy aliases live in one canonical :root in light.css. */
 
 :root {
-  color-scheme: dark;
-
-  /* elevation ladder */
-  --obs-void: #08090c;
-  --obs-bg: #0c0f14;
-  --obs-surface: #141922;
-  --obs-surface-2: #1a2029;
-  --obs-glass: rgba(14, 18, 24, .86);
-
-  /* hairlines and type */
-  --obs-line: rgba(240, 244, 250, .1);
-  --obs-line-strong: rgba(240, 244, 250, .18);
-  --obs-text: #f3f5f9;
-  --obs-muted: #b2bac7;
-  --obs-faint: #8a94a3;
-
-  /* primary accent */
-  --obs-lime: #f0a03c;
-  --obs-data: #f0a03c; /* legends and data glyphs follow the same mark colour */
-  --obs-lime-soft: rgba(240, 160, 60, .12);
-  --obs-cyan: #7fcbdd;
-  --obs-cyan-soft: rgba(127, 203, 221, .12);
-  --obs-mint: #7fcbdd;
-
-  /* status */
-  --obs-verified: #4fd1a5;
-  --obs-warn: #f2c14e;
-  --obs-fail: #ff7a85;
-
-  /* legacy primary token: .primary in styles.css still reads --blue */
-  --blue: #f0a03c;
-  --green: #4fd1a5;
-  --canvas: #0c0f14;
-
-  /* command bar height; the two-row phone layout overrides it in deck.css */
+  --obs-data: #f0a03c; /* fallback data mark token for rules reading --obs-data directly */
   --deck-h: 58px;
   --obs-serif: "Songti SC", "Noto Serif SC", Georgia, "Times New Roman", serif;
-
-  /* polish-layer aliases */
-  --ui-surface: rgba(20, 25, 34, .92);
-  --ui-line: rgba(240, 244, 250, .12);
-  --ui-line-strong: rgba(240, 244, 250, .2);
-  --ui-text: #f3f5f9;
-  --ui-muted: #b2bac7;
-  --ui-faint: #8a94a3;
-  --ui-accent: #f0a03c;
-  --ui-ok: #4fd1a5;
-  --ui-warn: #f2c14e;
+  --radius-control: 9px;
+  --radius-panel: 14px;
+  --radius-dialog: 18px;
+  --radius-pill: 999px;
+  --inset-panel: clamp(14px, 1.65vw, 24px);
 }
 
 html:root,
@@ -70,14 +22,8 @@ body {
   color: #fff;
 }
 
-/* The first paint used to be the legacy light screen — white sheet, olive
-   heading — because investigation.css styled .workspace-restoring with
-   --canvas. Anyone opening the app saw a light page for a second, then a dark
-   one. This keeps the boot and restore states on the same deck as the app. */
 .workspace-restoring {
   min-height: 100dvh;
-  background: var(--obs-void);
-  color: var(--obs-text);
   font-family: var(--obs-mono);
 }
 
@@ -92,48 +38,10 @@ body {
 
 .workspace-restoring svg,
 .workspace-restoring .spin {
-  color: var(--obs-lime);
+  color: var(--color-accent);
 }
 
-/* Result charts must use the same copper mark as the verdict bars. The chart
-   tokens were still hard-coded teal in studio.css and redesign.css, which left
-   one screen with two data colours. Re-point them here instead of editing the
-   legacy layers. */
-.bundle-result .analysis-viz,
-.viz-dialog .analysis-viz,
-.chart-panel .analysis-viz {
-  --viz-grid: var(--obs-line);
-  --viz-axis: var(--obs-faint);
-  --viz-tick: var(--obs-muted);
-  --viz-tick-active: var(--obs-text);
-  --viz-value: var(--obs-text);
-  --viz-band: var(--obs-lime-soft);
-  --viz-mark: var(--obs-lime);
-  --viz-mark-active: #ffc46b;
-  --viz-reference: #a78bfa;
-  --viz-point-ring: var(--obs-void);
-}
-
-/* One primary action colour, in one place. styles.css still paints .primary
-   with var(--blue) and a hard-coded blue hover; both are re-pointed here so a
-   future palette change does not need a sweep over every layer. */
-.primary {
-  background: var(--blue);
-  color: #1a1206;
-}
-.primary:hover:not(:disabled) {
-  background: #d98a2b;
-}
 .primary:disabled {
   background: rgba(240, 160, 60, .34);
   color: rgba(26, 18, 6, .62);
-}
-
-
-:root {
-  --radius-control: 9px;
-  --radius-panel: 14px;
-  --radius-dialog: 18px;
-  --radius-pill: 999px;
-  --inset-panel: clamp(14px, 1.65vw, 24px);
 }

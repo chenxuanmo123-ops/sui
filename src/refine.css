@@ -150,11 +150,10 @@
   .app-shell .assistant-window.is-docked:not(.expanded) {
     inset:8px!important;width:auto!important;height:auto!important;max-height:calc(100dvh - 16px)!important;
   }
-  .app-shell .sheet .sheet-block {scroll-margin-top:140px}
   .app-shell .sheet {padding-inline:12px!important}
   .app-shell .sheet .month-review {padding:12px}
   .app-shell .sheet .result-sheet-actions {flex-wrap:wrap;gap:10px}
-  .app-shell .deck-nav {gap:4px;padding-block:2px}
+  .app-shell .deck-nav {padding-block:2px}
   .app-shell .deck-nav-item {min-height:32px}
 }
 @media(prefers-reduced-motion:reduce) {
@@ -162,7 +161,6 @@
 }
 
 .app-shell .assistant-window .ai-composer .connect-prompt {min-height:36px;padding:7px 10px!important;border-radius:var(--radius-control)!important}
-.app-shell .ai-composer .ai-ask-row {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .app-shell .ai-composer .ai-check {margin:0;align-items:center}
 .app-shell .assistant-window .ai-composer .ai-hint {margin:0}
 .app-shell .ai-composer textarea {resize:vertical}
