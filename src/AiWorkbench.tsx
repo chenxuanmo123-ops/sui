@@ -400,7 +400,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       if (current !== version.current || key !== inputRef.current) return;
       setPlanned({ ...response, scope }); setPlannedInput(key);
       setOptionsOpen(false); setView(response.plan.tasks.length ? 'analysis' : 'chat');
-      setEvents(events => [...events, ...(response.tools?.length ? ['规划前调用了 ' + response.tools.length + ' 次工具查询：' + response.tools.map(t => t.term).join('、') + (response.tools.some(t => !t.error) ? '（字段摘要和术语仅辅助规划）。' : '（查询失败，未使用外部内容）。')] : []), ...(response.toolNote ? [response.toolNote] : []), ...(response.plan.knowledge?.length ? ['模型补充了 ' + response.plan.knowledge.length + ' 条通用知识回答：不来自当前数据，不参与计算，也不能作为计算证据。'] : []), response.plan.questions.length && response.plan.tasks.length ? '模型标记了待确认口径，但已给出可安全执行的描述性任务。' : response.plan.questions.length ? '当前没有可安全执行的任务，请补充澄清信息后重新规划。' : response.plan.tasks.length ? '模型计划通过结构与字段校验，等待确认口径。' : '模型只给出了通用知识回答；当前数据没有可安全执行的计算任务。']);
+      setEvents(events => [...events, ...(response.tools?.length ? ['规划前调用了 ' + response.tools.length + ' 次工具查询：' + response.tools.map(t => t.term).join('、') + (response.tools.some(t => !t.error) ? '（字段摘要和术语仅辅助规划）。' : '（查询失败，未使用外部内容）。')] : []), ...(response.toolNote ? [response.toolNote] : []), ...(response.plan.knowledge?.length ? ['模型补充了 ' + response.plan.knowledge.length + ' 条通用知识回答：不来自当前数据，不参与计算，也不能作为计算证据。'] : []), response.plan.questions.length && response.plan.tasks.length ? '模型标记了待确认口径，但已给出可安全执行的描述性任务。' : response.plan.questions.length ? '当前没有可安全执行的任务，请补充澄清信息后重新规划。' : response.plan.tasks.length ? '模型计划通过结构与字段校验，等待确认口径。' : response.plan.assumptions.length ? '模型依据数据体检档案直接给出回答，未生成计算任务。' : '模型只给出了通用知识回答；当前数据没有可安全执行的计算任务。']);
     } catch (e) { if (current === version.current) setError(e instanceof Error ? e.message : '规划失败'); }
     finally { if (current === version.current) setBusy(''); }
   }
@@ -610,8 +610,9 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             <div className="ai-msg ai-msg-user"><p>{currentQuestion}</p></div>
             <div className="ai-msg ai-msg-assistant">
               <div className="ai-msg-meta"><Bot size={14} />分析计划 · {planned.model}</div>
-              <p>{p!.tasks.length ? '我把问题拆成了可执行的任务。先核对口径，再确认计算。' : (p!.knowledge?.length ?? 0) > 0 ? '问题里有一部分无法用当前数据计算，我先给出通用知识说明，并列出需要补充的口径。' : '这份数据还不足以安全执行，需要你先补充下面的口径。'}</p>
+              <p>{p!.tasks.length ? '我把问题拆成了可执行的任务。先核对口径，再确认计算。' : !p!.questions.length && p!.assumptions.length > 0 ? '根据当前数据的字段体检档案，直接回答如下（这类元信息问题无需生成图表任务）：' : (p!.knowledge?.length ?? 0) > 0 ? '问题里有一部分无法用当前数据计算，我先给出通用知识说明，并列出需要补充的口径。' : '这份数据还不足以安全执行，需要你先补充下面的口径。'}</p>
               {p!.tasks.length > 0 && <ul>{p!.tasks.slice(0, 4).map(task => <li key={task.id}>{task.title}</li>)}</ul>}
+              {!p!.tasks.length && !p!.questions.length && p!.assumptions.length > 0 && <ul>{p!.assumptions.map((a, i) => <li key={'meta-' + i}>{a}</li>)}</ul>}
               {(p!.knowledge?.length ?? 0) > 0 && <KnowledgeBlock items={p!.knowledge!} />}
               {retrieval && <p className="ai-msg-note">{retrieval}</p>}
               {planned.tools?.length ? <p className="ai-msg-note">规划前调用工具查询：{planned.tools.map(t => t.term + (t.error ? '（查询失败，未使用外部内容）' : t.source==='字段概览' ? '（'+t.title+'）' : t.source ? '（' + t.source + '）' : '')).join('、')}。{planned.tools.some(t => !t.error) ? '字段摘要只辅助规划，公开百科只作背景。' : '本次没有获得外部资料，未影响计算与证据。'}</p> : null}{planned.toolNote ? <p className="ai-msg-note">{planned.toolNote}</p> : null}{p!.questions.length > 0 && <p className="ai-msg-note">{p!.questions.length} 个口径问题待核对，不会阻止已列出的安全任务；补充背景后可以重新规划。</p>}
@@ -730,7 +731,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
           <ul>{p?.tasks.map(task => { const progress = taskProgress[task.id]; const state = progress?.status ?? 'waiting'; return <li key={task.id} data-state={state}><span>{task.title}</span><b>{({ waiting: '等待计算', running: '计算中', completed: '已完成', failed: '失败', cancelled: '已停止' })[state]}</b></li>; })}</ul>
           {resumePending && !busy && <p>还有 {pendingTaskIds?.length} 项未完成。核对计划并确认后，仅继续这些任务。</p>}
         </div>}
-        {p && <div className="ai-plan"><div className="ai-plan-title"><h3>{p.questions.length && p.tasks.length ? '先看可执行结果，并确认这些口径' : p.tasks.length ? '请确认分析方向与口径' : (p.knowledge?.length ?? 0) > 0 ? '通用知识回答与数据边界' : '先补齐这些信息'}</h3><small>{planned.providerName} · {planned.model}</small></div><dl className="ai-understanding"><div><dt>决策问题</dt><dd>{p.goal}</dd></div><div><dt>适用场景</dt><dd>{p.scene}</dd></div><div><dt>数据粒度</dt><dd>{p.grain}</dd></div></dl>
+        {p && <div className="ai-plan"><div className="ai-plan-title"><h3>{p.questions.length && p.tasks.length ? '先看可执行结果，并确认这些口径' : p.tasks.length ? '请确认分析方向与口径' : (p.knowledge?.length ?? 0) > 0 ? '通用知识回答与数据边界' : p.questions.length ? '先补齐这些信息' : '数据档案与口径说明'}</h3><small>{planned.providerName} · {planned.model}</small></div><dl className="ai-understanding"><div><dt>决策问题</dt><dd>{p.goal}</dd></div><div><dt>适用场景</dt><dd>{p.scene}</dd></div><div><dt>数据粒度</dt><dd>{p.grain}</dd></div></dl>
           {retrieval && <p className="ai-msg-note">{retrieval}</p>}
           {!!planned.tools?.length && <details className="ai-reference-sent"><summary>查看规划前的 {planned.tools.length} 次核查</summary><ol>{planned.tools.map((t,i)=><li key={i}>{t.round && '第 '+t.round+' 轮 · '}{t.term} · {t.error||t.title}</li>)}</ol></details>}
           {planned.toolNote && <p className="ai-msg-note">{planned.toolNote}</p>}

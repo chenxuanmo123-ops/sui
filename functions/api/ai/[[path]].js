@@ -35,7 +35,7 @@ function jsonResponse(result) {
   });
 }
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request, env, waitUntil }) {
   const url = new URL(request.url);
   const maxSize = url.pathname === '/api/ai/extract-document' ? 6000000 : 400000;
   try {
@@ -51,6 +51,7 @@ export async function onRequest({ request, env }) {
       remoteAddress: client,
       signal: request.signal,
       readBody: () => readJsonBody(request, maxSize),
+      waitUntil,
     });
     if (result.stream) {
       return new Response(result.payload, {

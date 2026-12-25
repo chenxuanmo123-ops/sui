@@ -7,6 +7,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.local/**', '**/artifacts/**'] },
+    watch: { ignored: ['**/docs/**', '**/backups/**', '**/artifacts/**', '**/output/**', '**/*.tmp'] },
     port: 5173,
   },
 })

@@ -338,13 +338,18 @@ export function retrieveReferences(files: ReferenceDoc[], query: string, limit =
         const lr = lexRank.get(entry.index)
         const vr = vecRank.get(entry.index)
         // Lexical rank is the primary signal (weight 1); BGE vector rank refines
-        // ties and adds high-confidence paraphrase matches (weight 0.5).
+        // ties and adds high-confidence paraphrase matches.
         // Short curated method notes have dense overlapping vocabulary where
         // BGE cosine scores bunch together; keep lexical order primary there
-        // (tiny vector tiebreak weight 0.1). User files / dataset profile cards
-        // benefit from fuller lexical+vector RRF (vector weight 0.55).
-        const vecWeight = entry.doc.source === 'method' ? 0.1 : entry.doc.source === 'dataset' && !tableDirected ? 0.15 : 0.55
-        const lexWeight = entry.doc.source === 'file' ? 1.35 : entry.doc.source === 'dataset' ? (tableDirected ? 1.12 : 0.6) : 1
+        // (tiny vector tiebreak weight 0.1).
+        // Dataset profile cards use uniform modest RRF weights (lexical 0.7,
+        // vector 0.2) regardless of tableDirected: table-directed boost is already
+        // applied once in lexScore, so repeating 1.12 here double-counted it and let
+        // two metadata cards crowd domain rule cards out of the top slots. Vector
+        // weight 0.2 keeps them supporting context rather than displacing rules.
+        // Uploaded user files keep fuller lexical+vector RRF (1.35 / 0.55).
+        const vecWeight = entry.doc.source === 'method' ? 0.1 : entry.doc.source === 'dataset' ? 0.2 : 0.55
+        const lexWeight = entry.doc.source === 'file' ? 1.35 : entry.doc.source === 'dataset' ? 0.7 : 1
         const rrf = (lr !== undefined ? lexWeight / (kRrf + lr + 1) : 0) + (vr !== undefined ? vecWeight / (kRrf + vr + 1) : 0)
         return { ...entry, rrf }
       }).sort((a, b) => (b as typeof b & { rrf: number }).rrf - (a as typeof a & { rrf: number }).rrf || b.lexScore - a.lexScore || a.index - b.index)

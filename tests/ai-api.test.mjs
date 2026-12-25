@@ -661,3 +661,10 @@ test('复核极值时区分时间顺序与大小顺序',async()=>{
     assert.match(review.limitations[0],/已拦截 1 条/);
   } finally { await close(server); await close(upstream); }
 })
+
+test('checkPlan：元信息问题按提示词写入 assumptions 且无任务时视为有效回答', () => {
+  const metaAnswer = { ...clone(plan), goal: '核对 start 与 frame 空值数量', tasks: [], questions: [], fieldRoles: [], assumptions: ['字段概览显示 start 有 4 条空值、frame 有 8 条空值，均未补零。'] };
+  assert.doesNotThrow(() => checkPlan(metaAnswer, dataset));
+  const completelyEmpty = { ...clone(plan), tasks: [], questions: [], assumptions: [], limitations: [] };
+  assert.throws(() => checkPlan(completelyEmpty, dataset), /计划未提供问题或任务/);
+});

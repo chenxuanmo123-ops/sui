@@ -1,4 +1,4 @@
-import { readAnalysisStream, type AnalysisEvent } from './analysis-stream';
+import { readAnalysisStream, StreamInterruptedError, type AnalysisEvent } from './analysis-stream';
 import { auditMonths, wantsMedian } from './monthly-audit';
 import { analyze, profileDataset, formatNumber } from './data';
 import type { Dataset, Mapping, Analysis, AnalysisScope } from './data';
@@ -84,20 +84,57 @@ export function datasetContext(dataset: Dataset, samples: boolean, categories = 
     return { field: p.key, ...(label && label !== p.key ? { label } : {}), typeCandidate: p.kind, missing: p.missing, nonempty: p.nonempty, numeric: p.numeric, ...(samples ? { examples: values } : {}), ...(categoryValues ? { categoryValues, categoryValuesComplete: true } : {}), ...(confirmedRole ? { confirmedRole } : {}) };
   }) };
 }
+const IDEMPOTENT_RETRY_PATHS = new Set(['plan', 'repair-plan', 'review']);
+
+function newAiRequestId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => { clearTimeout(timer); reject(new Error('aborted')); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve(); }, ms);
+    if (signal.aborted) { onAbort(); return; }
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export async function aiRequest<T>(path: string, body: unknown, signal: AbortSignal, progress?: (event: AnalysisEvent) => void): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch('/api/ai/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(progress ? { ...(body as object), stream:true } : body), signal: AbortSignal.any([signal, AbortSignal.timeout(195000)]) });
-    if (progress && response.ok && response.headers.get('content-type')?.includes('text/event-stream')) return await readAnalysisStream<T>(response, progress);
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'AI 服务请求失败（HTTP ' + response.status + '）');
-    return result as T;
-  } catch (error) {
-    if (signal.aborted) throw new Error('请求已取消。');
-    if (error instanceof DOMException && error.name === 'TimeoutError') throw new Error('模型等待超时，请重试或切换更快的模型。');
-    if (error instanceof SyntaxError) throw new Error('AI 分析接口未返回有效响应，请联系部署者检查服务端接口配置。本地数据处理、统计和图表仍可使用。');
-    if (error instanceof TypeError) throw new Error('AI 分析服务连接中断，请检查网络或联系部署者检查服务状态。本地数据处理、统计和图表仍可使用。');
-    throw error;
+  // One 195s budget is shared by the initial attempt and up to two automatic
+  // reconnects, so retries can never stretch a request past the UI timeout.
+  // requestId is generated once per aiRequest call: transport reconnects of the
+  // same logical request reuse it (server resumes/caches the shared run), while
+  // a new click on "重新规划" starts a new aiRequest with a fresh UUID.
+  const budgetSignal = AbortSignal.any([signal, AbortSignal.timeout(195000)]);
+  const requestId = IDEMPOTENT_RETRY_PATHS.has(path) ? newAiRequestId() : undefined;
+  const payload = JSON.stringify({ ...(body as object), ...(requestId ? { requestId } : {}), ...(progress ? { stream: true } : {}) });
+  const isTransportDrop = (error: unknown) => error instanceof TypeError || error instanceof StreamInterruptedError;
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch('/api/ai/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, signal: budgetSignal });
+      if (progress && response.ok && response.headers.get('content-type')?.includes('text/event-stream')) return await readAnalysisStream<T>(response, progress);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'AI 服务请求失败（HTTP ' + response.status + '）');
+      return result as T;
+    } catch (error) {
+      if (signal.aborted) throw new Error('请求已取消。');
+      if (budgetSignal.aborted || (error instanceof DOMException && error.name === 'TimeoutError')) throw new Error('模型等待超时，请重试或切换更快的模型。');
+      const transportDrop = isTransportDrop(error);
+      if (transportDrop && attempt < 2) {
+        progress?.({ kind: 'phase', text: attempt === 0 ? '网络连接波动，正在自动重连同一分析任务（不重复计算）…' : '连接再次中断，正在进行第 2 次自动恢复…' });
+        try { await sleepAbortable(attempt === 0 ? 1500 : 3000, budgetSignal); }
+        catch {
+          if (signal.aborted) throw new Error('请求已取消。');
+          throw new Error('模型等待超时，请重试或切换更快的模型。');
+        }
+        continue;
+      }
+      if (transportDrop) throw new Error('AI 分析服务连接中断，请检查网络或联系部署者检查服务状态。本地数据处理、统计和图表仍可使用。');
+      if (error instanceof SyntaxError) throw new Error('AI 分析接口未返回有效响应，请联系部署者检查服务端接口配置。本地数据处理、统计和图表仍可使用。');
+      throw error;
+    }
   }
 }
 /** Streamed concept answer. It never receives the dataset and is labelled in the

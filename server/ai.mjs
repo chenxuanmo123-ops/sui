@@ -205,7 +205,10 @@ export function checkPlan(plan, dataset, { strictFields = true } = {}) {
   // 通用知识回答不是计算结果，只用于解释数据之外的部分；空条目直接丢弃，
   // 不把“空白回答”当成一次有效回复。
   if (Array.isArray(plan.knowledge)) plan.knowledge = plan.knowledge.filter(item => item.question.trim() && item.answer.trim());
-  if (!plan.questions.length && !plan.tasks.length && !(plan.knowledge?.length)) {
+  // 提示词要求“有多少空值/是否完整”等元信息问题把 missing 写进 assumptions 且 tasks 留空，
+  // 因此非空 assumptions 是一次有效档案回答；仅有通用 limitations 而无任务/假设时仍按契约提示补充。
+  const hasMetadataAnswer = plan.assumptions.some(s => s.trim().length >= 4);
+  if (!plan.questions.length && !plan.tasks.length && !(plan.knowledge?.length) && !hasMetadataAnswer) {
     // A direct validation call keeps the original hard failure; the HTTP
     // service uses the dropped-task path to return an actionable question.
     if (dropped.length) throw new Error('计划引用了不存在的字段：' + dropped.map(item => item.name).join('、'));
@@ -413,6 +416,130 @@ export function checkRepair(plan, previous, failures, dataset) {
 
 const AI_PATHS = new Set(['/api/ai/plan', '/api/ai/repair-plan', '/api/ai/review', '/api/ai/test', '/api/ai/models', '/api/ai/connections', '/api/ai/inspect', '/api/ai/extract-document', '/api/ai/web-lookup', '/api/ai/ask']);
 
+// Opt-in idempotent run sharing for long planning/review requests. The client
+// generates a fresh random requestId per user-initiated analysis and reuses it
+// only when automatically retrying a dropped connection. Module scope is
+// intentional: Cloudflare Pages instantiates createAiService per HTTP request,
+// while warm Worker isolates preserve module state across requests. Cache keys
+// combine path + unguessable requestId, and every entry verifies a digest of the
+// full canonical body so different inputs can never share results.
+const IDEMPOTENT_PATHS = new Set(['/api/ai/plan', '/api/ai/repair-plan', '/api/ai/review']);
+const IDEMPOTENT_TTL_MS = 15 * 60 * 1000;
+const IDEMPOTENT_GRACE_MS = 90 * 1000;
+const IDEMPOTENT_MAX_ENTRIES = 64;
+const idempotentRuns = new Map();
+
+function canonicalForKey(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(canonicalForKey).join(',') + ']';
+  return '{' + Object.keys(value).filter(k => value[k] !== undefined && k !== 'requestId' && k !== 'stream').sort()
+    .map(k => JSON.stringify(k) + ':' + canonicalForKey(value[k])).join(',') + '}';
+}
+
+function fnv1a64(text) {
+  let h = 0xcbf29ce484222325n;
+  const bytes = new TextEncoder().encode(text);
+  for (const b of bytes) {
+    h ^= BigInt(b);
+    h = (h * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return h.toString(16).padStart(16, '0');
+}
+
+function pruneIdempotentRuns(now) {
+  for (const [key, entry] of idempotentRuns) {
+    if (entry.status === 'done' && now - entry.completedAt > IDEMPOTENT_TTL_MS) idempotentRuns.delete(key);
+  }
+  if (idempotentRuns.size <= IDEMPOTENT_MAX_ENTRIES) return;
+  const finished = [...idempotentRuns.entries()].filter(([, e]) => e.status === 'done').sort((a, b) => a[1].completedAt - b[1].completedAt);
+  for (const [key] of finished) {
+    if (idempotentRuns.size <= IDEMPOTENT_MAX_ENTRIES) break;
+    idempotentRuns.delete(key);
+  }
+}
+
+function scheduleIdempotentGraceStop(entry) {
+  if (entry.status !== 'running' || entry.listeners.size > 0 || entry.graceTimer) return;
+  entry.graceTimer = setTimeout(() => {
+    entry.graceTimer = undefined;
+    if (entry.status === 'running' && entry.listeners.size === 0) {
+      if (idempotentRuns.get(entry.key) === entry) idempotentRuns.delete(entry.key);
+      try { entry.controller.abort(); } catch { /* ignore */ }
+    }
+  }, IDEMPOTENT_GRACE_MS);
+  if (typeof entry.graceTimer?.unref === 'function') entry.graceTimer.unref();
+}
+
+function sharedResultEvents(response) {
+  return response.status === 200
+    ? [{ kind: 'done', result: response.payload }]
+    : [{ kind: 'error', error: response.payload?.error || '请求未完成' }];
+}
+
+function replayIdempotentStream(response, text, signal) {
+  const encoder = new TextEncoder();
+  let closed = false;
+  return new ReadableStream({
+    start(controller) {
+      const close = () => { if (!closed) { closed = true; try { controller.close(); } catch { /* already closed */ } } };
+      if (signal?.aborted) { close(); return; }
+      try {
+        controller.enqueue(encoder.encode('data: ' + JSON.stringify({ kind: 'phase', text }) + '\n\n'));
+        for (const event of sharedResultEvents(response)) {
+          if (closed) break;
+          controller.enqueue(encoder.encode('data: ' + JSON.stringify(event) + '\n\n'));
+        }
+      } catch { /* stream cancelled */ }
+      close();
+    },
+  });
+}
+
+function attachIdempotentStream(entry, signal) {
+  const encoder = new TextEncoder();
+  let detach = () => {};
+  return new ReadableStream({
+    start(controller) {
+      let closed = false;
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        entry.listeners.delete(onEvent);
+        if (onAbort && signal) signal.removeEventListener('abort', onAbort);
+        try { controller.close(); } catch { /* already closed */ }
+        scheduleIdempotentGraceStop(entry);
+      };
+      const write = event => {
+        if (closed) return;
+        try { controller.enqueue(encoder.encode('data: ' + JSON.stringify(event) + '\n\n')); }
+        catch { close(); }
+      };
+      const onEvent = event => {
+        write(event);
+        if (event?.kind === 'done' || event?.kind === 'error') close();
+      };
+      let onAbort = null;
+      const hadOthers = entry.listeners.size > 0;
+      const backlog = entry.replay.slice();
+      // Synchronous subscribe + replay: JS run-to-completion prevents any
+      // interleaved broadcast between snapshot and listener registration.
+      entry.listeners.add(onEvent);
+      onAbort = () => close();
+      signal?.addEventListener('abort', onAbort, { once: true });
+      detach = () => { entry.listeners.delete(onEvent); if (onAbort && signal) signal.removeEventListener('abort', onAbort); scheduleIdempotentGraceStop(entry); };
+      if (signal?.aborted) { close(); return; }
+      if (entry.graceTimer) { clearTimeout(entry.graceTimer); entry.graceTimer = undefined; }
+      write({ kind: 'phase', text: hadOthers || backlog.length ? '已连接同一分析任务，继续接收进度' : '正在核对请求' });
+      for (const event of backlog) write(event);
+      if (entry.status === 'done' && entry.response) {
+        for (const event of sharedResultEvents(entry.response)) write(event);
+        close();
+      }
+    },
+    cancel() { detach(); },
+  });
+}
+
 const askPrompt = '你是数鉴的通用知识助手。只回答统计概念、分析方法和常见口径问题，用 2 到 4 句平实的普通话说明，不使用标题、列表或代码块。你没有看到用户的数据，因此不得声称完成过分析、不得给出任何数字、年份、金额或百分比、不得预测或判断因果。若问题必须依赖用户自己的数据才能回答，用一句话说明需要先在主流程导入数据并由分析计划计算。回答会被界面标注为“通用知识 · 不来自当前数据”。';
 
 // Runtime-neutral request service. `readBody` is invoked only after origin,
@@ -432,7 +559,7 @@ export function createAiService(providers, options = {}) {
     return { providers: all.map(p => ({ id: p.id, name: p.name, model: p.model, revision: p.revision || 0, editable: local && state.profiles.some(s => s.id === p.id), keyConfigured: true, ...(local && state.profiles.some(s => s.id === p.id) ? { baseURL: p.baseURL, jsonMode: p.jsonMode } : {}) })), configured: all.length > 0, canManage: local, defaultProviderId: defaultFor(state, all) };
   };
 
-  return async function handleAi({ method, path, origin, host, isLocal, remoteAddress, signal, readBody }) {
+  return async function handleAi({ method, path, origin, host, isLocal, remoteAddress, signal, readBody, waitUntil }) {
     const send = (status, payload) => ({ status, payload });
     if (method === 'GET' && path === '/api/ai/status') { try { return send(200, publicStatus(await store.read(), isLocal)); } catch (e) { return send(500, { error: e.message }); } }
     if (method !== 'POST' || !AI_PATHS.has(path)) return send(404, { error: '接口不存在' });
@@ -545,6 +672,88 @@ export function createAiService(providers, options = {}) {
         const fields = new Set(ds.columns.map(c => c.field));
         if (inspection.fields.some(f => !fields.has(f.field)) || inspection.risks.some(r => r.fields.some(f => !fields.has(f)))) throw new Error('初步定位引用了不存在的字段，已拒绝');
         return send(200, { inspection, datasetHash: ds.hash, providerId: provider.id, model: provider.model, providerName: provider.name, generatedAt: new Date().toISOString() });
+      }
+      const useIdempotent = IDEMPOTENT_PATHS.has(path) && typeof body.requestId === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(body.requestId);
+      if (useIdempotent) {
+        const digest = fnv1a64(canonicalForKey({ path, body }));
+        pruneIdempotentRuns(Date.now());
+        const key = path + ':' + body.requestId + ':' + digest;
+        let entry = idempotentRuns.get(key);
+        if (entry && entry.status === 'done' && Date.now() - entry.completedAt > IDEMPOTENT_TTL_MS) {
+          idempotentRuns.delete(key);
+          entry = undefined;
+        }
+
+        if (entry) {
+          // Joining an existing run or replaying its cached result adds zero
+          // model load, so release this HTTP request's local concurrency slot
+          // immediately (streamHeld prevents a second decrement in finally).
+          running--;
+          streamHeld = true;
+          if (body.stream !== true) {
+            return entry.status === 'done' ? entry.response : await entry.promise;
+          }
+          if (entry.status === 'done') {
+            return { status: 200, stream: true, payload: replayIdempotentStream(entry.response, '已恢复此前完成的相同分析结果（未重复调用模型）', signal) };
+          }
+          return { status: 200, stream: true, payload: attachIdempotentStream(entry, signal) };
+        }
+
+        if (idempotentRuns.size >= IDEMPOTENT_MAX_ENTRIES) {
+          // Capacity pressure from many distinct live runs: run uncached rather
+          // than evicting somebody else's active computation.
+          if (body.stream === true) {
+            const payload = structuredStream(generate, signal, () => { running--; });
+            streamHeld = true;
+            return { status:200, stream:true, payload };
+          }
+          return await generate(signal);
+        }
+
+        const controller = new AbortController();
+        const shared = { key, controller, status: 'running', replay: [], listeners: new Set(), createdAt: Date.now(), completedAt: 0, response: undefined, graceTimer: undefined };
+        const broadcast = event => {
+          if (shared.status !== 'running') return;
+          if (event && (event.kind === 'phase' || event.kind === 'tool')) {
+            shared.replay.push(event);
+            if (shared.replay.length > 30) shared.replay.shift();
+          }
+          for (const listener of [...shared.listeners]) {
+            try { listener(event); } catch { shared.listeners.delete(listener); }
+          }
+        };
+        shared.promise = (async () => {
+          try { return await generate(controller.signal, broadcast); }
+          catch (error) { return { status: 400, payload: { error: error instanceof Error ? error.message : '分析请求失败' } }; }
+        })();
+        idempotentRuns.set(key, shared);
+        if (typeof waitUntil === 'function') { try { waitUntil(shared.promise); } catch { /* best effort on Workers */ } }
+
+        // Cache only successful results; failures or aborted runs are evicted
+        // immediately so a later retry always starts fresh. The shared model
+        // execution owns exactly one local concurrency slot until it settles.
+        shared.promise.then(response => {
+          shared.response = response;
+          shared.completedAt = Date.now();
+          if (shared.graceTimer) { clearTimeout(shared.graceTimer); shared.graceTimer = undefined; }
+          for (const listener of [...shared.listeners]) {
+            try { for (const event of sharedResultEvents(response)) listener(event); } catch { /* stream gone */ }
+          }
+          shared.listeners.clear();
+          shared.replay = [];
+          if (response.status === 200) {
+            shared.status = 'done';
+          } else {
+            shared.status = 'failed';
+            if (idempotentRuns.get(key) === shared) idempotentRuns.delete(key);
+          }
+        }).catch(() => {}).finally(() => {
+          running--;
+        });
+
+        streamHeld = true;
+        if (body.stream !== true) return await shared.promise;
+        return { status: 200, stream: true, payload: attachIdempotentStream(shared, signal) };
       }
       if (body.stream === true) {
         const payload = structuredStream(generate, signal, () => { running--; });
