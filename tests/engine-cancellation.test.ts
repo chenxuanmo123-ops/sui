@@ -17,6 +17,20 @@ beforeEach(() => { vi.resetModules(); TestWorker.instances = []; vi.stubGlobal('
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }
 describe('SQL Worker 取消与队列恢复', () => {
+ it('空错误消息或缺失结果不能写入历史，下一条 SQL 仍可执行', async () => {
+  const { aggregateDataset } = await import('../src/engine')
+  const warmup = aggregateDataset(dataset, mapping, '', 1); await flush()
+  const worker = TestWorker.instances[0]
+  worker.complete(); await warmup
+  for (const payload of [{ error: '' }, { result: undefined }]) {
+   const job = aggregateDataset(dataset, mapping, '', 2); await flush()
+   worker.dispatchEvent(new MessageEvent('message', { data: { id: worker.requests.at(-1)!.id, ...payload } }))
+   await expect(job).rejects.toThrow('SQL 未返回计算结果')
+  }
+  const next = aggregateDataset(dataset, mapping, '', 3); await flush()
+  worker.complete()
+  await expect(next).resolves.toMatchObject({ protocolAcknowledged: true })
+ })
  it('排队请求取消不终止正在计算的前一任务', async () => {
   const { aggregateDataset } = await import('../src/engine')
   const first = aggregateDataset(dataset, mapping, '', 1); await flush()

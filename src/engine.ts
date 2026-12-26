@@ -43,9 +43,12 @@ function request<T>(payload: object, signal?: AbortSignal): Promise<T> {
     }
     const message = (event: MessageEvent) => {
       if (event.data.id !== id) return
-      if (event.data.error) {
+      // A SQLite callback can fail with an empty message. Only a result
+      // payload constitutes success, otherwise the UI would store undefined.
+      if ('error' in event.data || event.data.result == null) {
+        const detail = typeof event.data.error === 'string' ? event.data.error.trim() : ''
         if (attempt === 0 && current && !readyWorkers.has(current)) restart()
-        else finish(new Error(event.data.error))
+        else finish(new Error(detail || 'SQL 未返回计算结果。请核对分组字段、日期粒度和筛选条件，原始记录已保留。'))
         return
       }
       if (current) readyWorkers.add(current)

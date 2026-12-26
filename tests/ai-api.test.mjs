@@ -1,3 +1,5 @@
+import { scopeOnlyReview } from '../server/review-scope.mjs';
+import { constrainPlan } from '../server/plan-intent.mjs';
 import { missingAnswer } from '../server/profile-answer.mjs';
 import { bindTagGrouping } from '../server/tag-plan.mjs';
 import { test } from 'node:test';
@@ -655,6 +657,27 @@ test('复核极值时区分时间顺序与大小顺序',async()=>{
     answer.findings[0].statement='所引分组的合计值最高。';
     answer.findings[0].evidenceIds=['annual:fact1'];
     response=await post(ranked); assert.equal(response.status,200);
+    const numeric = clone(ranked);
+    numeric.facts[0].value=16;
+    numeric.facts[1].value=45;
+    const valid=clone(answer.findings[0]);
+    for (const statement of ['末项组的结果高于最高组。','该组数量为十六个。','FY2023 的该项已核对。']) {
+      answer.findings=[{...valid,statement,evidenceIds:['annual:fact0','annual:fact1']}];
+      response=await post(numeric);
+      assert.equal(response.status,400,statement);
+      assert.match((await response.json()).error,/数字|方向/);
+    }
+    answer.findings=[{...valid,statement:'两个分组的记录数口径相同，需核对编码的含义。'}];
+    response=await post(numeric);
+    assert.equal(response.status,200);
+    const scoped = {...numeric,hasRowScope:true,sourceBucket:'month'};
+    answer.limitations.push('未限定日期区间。');
+    response=await post(scoped);
+    const limits = (await response.json()).review.limitations.join('');
+    assert.match(limits,/所选月份/);
+    assert.doesNotMatch(limits,/未限定日期/);
+    answer.limitations.pop();
+    answer.findings=[valid];
     answer.findings.push({statement:'末尾月份最高。',evidenceIds:['annual:fact0'],interpretation:'observation'});
     response=await post(ranked); assert.equal(response.status,200);
     const {review}=await response.json();
@@ -725,4 +748,55 @@ test('标签计数绑定真实分隔符和问题编号，明确要求原始组�
   assert.throws(()=>checkPlan(t,ds),/分隔符/);
   bindTagGrouping(t,ds,'按原始标签组合统计问题数');
   assert.equal(t.tasks[0].mapping.tagSeparator,undefined);
+});
+
+test('明确单个自然年按月计算时，约束月份范围，不改写区间或财年请求', () => {
+  const request = clone(plan);
+  const m = request.tasks[0].mapping;
+  Object.assign(m,{timeBucket:'month',from:'',to:'',filter:'',value:''});
+  for (const text of ['从 2012 年起按月对比','2011 年至 2012 年逐月比较','2012 年 7 月至 9 月按月','按月看 2012 财年','2012 年上半年按月汇总','按月算 2012 年前 3 个月','按月看 2012 年 8 月','除了 2012 年之外的月度走势']) {
+    const test=clone(request);
+    constrainPlan(test,text);
+    assert.equal(test.tasks[0].mapping.from,'',text);
+  }
+  request.questions=['2012 年无法设置筛选，是否允许全表？','请确认单位。'];
+  constrainPlan(request,'把 2012 年每天的租车量按自然月相加');
+  assert.deepEqual([m.from,m.to],['2012-01','2012-12']);
+  assert.deepEqual(request.questions,['请确认单位。']);
+  m.from='2011-01';
+  assert.throws(()=>constrainPlan(request,'2012 年按月汇总'),/2012-01/);
+});
+
+test('只解释时不安排计算。缺少目标字段时不以另一个指标冒充', () => {
+  for (const [question, limitation] of [
+    ['只回答是否存在因果关系。','当前数据仅支持描述性分析。'],
+    ['不要计算，只说明代表性。','样本不足以外推。'],
+    ['能计算核电发电量吗？','该表没有核电发电量字段，不能据此计算。'],
+  ]) {
+    const p={...clone(plan),limitations:[limitation],hypotheses:[{id:'h',statement:'待核对',testTaskIds:['annual']}]};
+    constrainPlan(p,question);
+    assert.deepEqual(p.tasks,[]);
+    assert.equal(p.hypotheses,undefined);
+    assert.equal(checkPlan(p,dataset).limitations[0],limitation);
+  }
+  const p={...clone(plan),limitations:['该表没有字段单位，不能判断数量级。']};
+  constrainPlan(p,'按年度汇总已有金额');
+  assert.equal(p.tasks.length,1);
+});
+
+test('口径重试保留绑定和操作符，不发送分组原值、数量、条件值或原问题', () => {
+  const request = clone(plan);
+  request.tasks[0].mapping.conditions = [{field:'year',operator:'gte',value:'2022'}];
+  const facts = [
+    {id:'a',taskId:'annual',label:'FY2022',value:31245,pairedWith:'b',text:'原文'},
+    {id:'b',taskId:'annual',label:'FY2023',value:45321,pairedWith:'a',text:'原文'},
+  ];
+  const retry=scopeOnlyReview(request,facts,[{evidenceIds:['a','b']}]);
+  assert.equal(scopeOnlyReview(request,facts,[],true).hasRowScope,true);
+  assert.equal(retry.hasRowScope,undefined);
+  assert.deepEqual(retry.citationGroups,[['a','b']]);
+  assert.deepEqual(retry.facts.map(f=>[f.id,f.pairedWith]),[['a','b'],['b','a']]);
+  assert.deepEqual(retry.calculations[0].filters,[{field:'country',operator:'eq'},{field:'year',operator:'gte'}]);
+  assert.doesNotMatch(JSON.stringify(retry),/2022|2023|31245|45321|2015|China|原文|比较所选地区/);
+  assert.equal(facts[0].value,31245);
 });

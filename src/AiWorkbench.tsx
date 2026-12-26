@@ -9,14 +9,14 @@ import { REFERENCE_LIMITS, readReferenceFile, referenceKey, referenceQuery, retr
 import { KNOWLEDGE_BASE } from './knowledge';
 import { buildDatasetReferenceDocs } from './dataset-profile';
 import type { ReferenceDoc, ReferenceExcerpt } from './references';
-import { aggregateNames } from './data';
+import { aggregateNames, formatNumber } from './data';
 import type { Analysis, Dataset, Mapping } from './data';
 import { modelRequest } from './models';
 import type { AnalysisEvent } from './analysis-stream';
 import { createSearch } from './embedding/search';
 import type { AnalysisBundle } from './AnalysisResults';
 import type { ModelProfile } from './models';
-import { scopeContext, validateScope } from './follow-up';
+import { alignFollowUpPlan, scopeContext, validateScope } from './follow-up';
 import type { AssistantSeed } from './follow-up';
 import { useLabels } from './labels';
 
@@ -291,7 +291,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     // A question sent from the main composer or a suggested question must
     // actually run. Waiting a render lets the goal and scope above reach the
     // plan request instead of only filling the textarea.
-    if (seed.auto && seed.question.trim()) setAutoAsk({ question: seed.question, nonce: seed.nonce });
+    setAutoAsk(seed.auto && seed.question.trim() ? { question: seed.question, nonce: seed.nonce } : null);
   }, [seed?.nonce]);
   useEffect(() => {
     if (!autoAsk || busy || !ready || !dataset) return;
@@ -416,7 +416,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
         }
         setRetrieval('');
       }
-      setPlanned({ ...response, scope }); setPlannedInput(key);
+      setPlanned({ ...response, plan: alignFollowUpPlan(response.plan, dataset, scope), scope }); setPlannedInput(key);
       setOptionsOpen(false); setView(response.plan.tasks.length ? 'analysis' : 'chat');
       setEvents(events => [...events, ...(response.tools?.length ? ['规划前调用了 ' + response.tools.length + ' 次工具查询：' + response.tools.map(t => t.term).join('、') + (response.tools.some(t => !t.error) ? '（字段摘要和术语仅辅助规划）。' : '（查询失败，未使用外部内容）。')] : []), ...(response.toolNote ? [response.toolNote] : []), ...(response.plan.knowledge?.length ? ['模型补充了 ' + response.plan.knowledge.length + ' 条通用知识回答：不来自当前数据，不参与计算，也不能作为计算证据。'] : []), response.plan.questions.length && response.plan.tasks.length ? '模型标记了待确认口径，但已给出可安全执行的描述性任务。' : response.plan.questions.length ? '当前没有可安全执行的任务，请补充澄清信息后重新规划。' : response.plan.tasks.length ? '模型计划通过结构与字段校验，等待确认口径。' : response.counts ? '已与当前数据快照逐列核对，无需调用模型。' : '模型只给出了通用知识回答；当前数据没有可安全执行的计算任务。']);
     } catch (e) { if (current === version.current) setError(e instanceof Error ? e.message : '规划失败'); }
@@ -432,9 +432,10 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       const sentReferences = planned.references ?? [];
       const response = await aiRequest<PlanResponse>('repair-plan', { ...providerBody, question: askedQuestion || question, context: requestContext, includeSamples: samples, includeCategories: categories, dataset: datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels), ...(sentReferences.length ? { references: sentReferences } : {}), previous: { plan: planned.plan, datasetHash: planned.datasetHash }, failures: executionFailures, attempt }, c.signal, progress(current));
       if (current !== version.current || key !== inputRef.current) return;
+      response.plan = alignFollowUpPlan(response.plan, dataset, scope);
       const merged = mergeRepairPlan(planned, response, executionFailures);
       setRepairChanges(response.plan.tasks.map(task => ({ title: task.title, before: describeTask(planned.plan.tasks.find(t => t.id === task.id)!), after: describeTask(task) })));
-      setPlanned(merged); setPendingTaskIds(response.plan.tasks.map(task => task.id)); setResumePending(false); setReview(null);
+      setPlanned(merged); setView('analysis'); setPendingTaskIds(response.plan.tasks.map(task => task.id)); setResumePending(false); setReview(null);
       setEvents(events => [...events, '已收到修正建议，原口径与新口径已并列展示。请核对后再次确认，仅重算失败任务。']);
     } catch (e) { if (current === version.current) setError(e instanceof Error ? e.message : '修正计划失败'); }
     finally { if (current === version.current) setBusy(''); }
@@ -507,7 +508,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       const sentReferences = reviewReferencesFor(initial, computed, results);
       const added = sentReferences.slice(initial.length);
       if (added.length) setEvents(events => [...events, '根据本地结果补查方法：' + added.map(ref => ref.title).join('、') + '。不追加上传文件内容。']);
-      const result = await aiRequest<ReviewResponse>('review', { ...providerBody, question: askedQuestion || question, context: requestContext, plan: planForReview(response.plan), facts: computed, ...(sentReferences.length ? { references: sentReferences } : {}) }, c.signal, progress(current));
+      const result = await aiRequest<ReviewResponse>('review', { ...providerBody, question: askedQuestion || question, context: requestContext, plan: planForReview(response.plan), facts: computed, ...(response.scope ? { hasRowScope: true, sourceBucket: response.scope.sourcePeriod?.bucket } : {}), ...(sentReferences.length ? { references: sentReferences } : {}) }, c.signal, progress(current));
       if (current !== version.current || key !== inputRef.current) return;
       onBundle?.({id:runKey.current,response,results,facts:computed,review:result.review,failures});
       setReview(result.review); setReviewReferences(result.references ?? []); setView('chat');
@@ -543,6 +544,14 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     setReviewReferences([]);
   }
 
+  function evidenceLabel(fact: Fact) {
+    const result = runResults.find(item=>item.id===fact.analysisId);
+    const point = result?.points.find(item=>item.label===fact.label);
+    return point && result
+      ? [labels.field(result.mapping.metric), fact.label, formatNumber(point.value, 6) + result.mapping.unit].join(' · ')
+      : fact.label;
+  }
+
   function renderReview() {
     if (!review) return null;
     const insight = review.insight;
@@ -554,7 +563,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
         return <article key={index}>
           <span className="tag">{finding.interpretation === 'hypothesis' ? '待验证假设' : '基于结果的观察'}</span>
           <p>{finding.statement}</p>
-          <div>{finding.evidenceIds.map(id => { const fact = facts.find(item => item.id === id); return fact && <button className="ai-evidence" key={id} onClick={() => onEvidence(fact.analysisId, fact.label)}>{fact.text.split('；口径=')[0]} · {fact.label}<ChevronRight size={13} /></button>; })}</div>
+          <div>{finding.evidenceIds.map(id => { const fact = facts.find(item => item.id === id); return fact && <button className="ai-evidence" key={id} onClick={() => onEvidence(fact.analysisId, fact.label)}>{evidenceLabel(fact)}<ChevronRight size={13} /></button>; })}</div>
           {cites.length > 0 && <div className="ai-reference-cites">{cites.map(id => { const ref = reviewReferences.find(item => item.id === id); return ref ? <span key={id} title={ref.text}><BookOpen size={12} />{ref.title}{ref.page ? ' · 第 ' + ref.page + ' 页' : ''}<code>{id}</code></span> : null; })}</div>}
         </article>;
       })}
@@ -563,7 +572,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
         <p className="ai-hint">模型依据本轮计算证据提出候选解释与下一步用途；引用有效不等于解释或效果已经成立。</p>
         {([['possibleMeanings', '可能意味着什么'], ['possibleUses', '可以拿来做什么']] as const).map(([key, title]) => <section key={key}>
           <strong>{title}</strong>
-          {insight[key].length ? <ul>{insight[key].map((item, itemIndex) => <li key={itemIndex}><p>{item.statement}</p><div>{item.evidenceIds.map(id => { const fact = facts.find(value => value.id === id); return fact && <button className="ai-evidence" key={id} onClick={() => onEvidence(fact.analysisId, fact.label)}>{fact.text.split('；口径=')[0]} · {fact.label}<ChevronRight size={13} /></button>; })}</div></li>)}</ul> : <p className="ai-hint">模型没有给出有证据支持的条目。</p>}
+          {insight[key].length ? <ul>{insight[key].map((item, itemIndex) => <li key={itemIndex}><p>{item.statement}</p><div>{item.evidenceIds.map(id => { const fact = facts.find(value => value.id === id); return fact && <button className="ai-evidence" key={id} onClick={() => onEvidence(fact.analysisId, fact.label)}>{evidenceLabel(fact)}<ChevronRight size={13} /></button>; })}</div></li>)}</ul> : <p className="ai-hint">模型没有给出有证据支持的条目。</p>}
         </section>)}
       </div>}
       <details><summary>查看传给模型的计算事实</summary><ul>{facts.map(fact => <li className="ai-fact" key={fact.id}>{fact.id}：{fact.text}</li>)}</ul></details>
@@ -628,7 +637,11 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             <div className="ai-msg ai-msg-user"><p>{currentQuestion}</p></div>
             <div className="ai-msg ai-msg-assistant">
               <div className="ai-msg-meta"><Bot size={14} />分析计划 · {planned.model}</div>
-              <p>{p!.tasks.length ? '我把问题拆成了可执行的任务。先核对口径，再确认计算。' : planned.counts?.length ? '全表空值统计 · 已与本地字段体检核对' : (p!.knowledge?.length ?? 0) > 0 ? '问题里有一部分无法用当前数据计算，我先给出通用知识说明，并列出需要补充的口径。' : '这份数据还不足以安全执行，需要你先补充下面的口径。'}</p>
+              <p>{p!.tasks.length ? '我把问题拆成了可执行的任务。先核对口径，再确认计算。' : planned.counts?.length ? '全表空值统计 · 已与本地字段体检核对' : (p!.knowledge?.length ?? 0) > 0 ? '本次仅说明数据能回答什么，未执行计算。' : '这份数据还不足以安全执行，需要你先补充下面的口径。'}</p>
+              {!p!.tasks.length && !planned.counts && <div className="ai-msg-note">
+                {p!.limitations.slice(0,2).map((text,i)=><p key={i}>{text}</p>)}
+                {p!.questions.length > 0 && <ul>{p!.questions.map((text,i)=><li key={i}>{text}</li>)}</ul>}
+              </div>}
               {p!.tasks.length > 0 && <ul>{p!.tasks.slice(0, 4).map(task => <li key={task.id}>{task.title}</li>)}</ul>}
               {planned.counts && <ul>{planned.counts.map(c=><li key={c.field}>{c.field} 有 {c.missing} 条空值。</li>)}</ul>}
               {(p!.knowledge?.length ?? 0) > 0 && <KnowledgeBlock items={p!.knowledge!} />}
@@ -640,6 +653,10 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
           {runIds.length > 0 && <article className="ai-msg ai-msg-assistant">
             <div className="ai-msg-meta"><Bot size={14} />真实计算结果</div>
             <p>本轮完成 {runIds.length} 项计算。数字来自浏览器内 SQLite，可以逐个回查来源记录。</p>
+            {runResults.length > 0 && <div className="ai-msg-note">
+              <strong>本地 SQL 核对</strong>
+              {runResults.map(result=><p key={result.id}>{labels.field(result.mapping.metric)} · {result.finding}</p>)}
+            </div>}
             <div className="ai-result-links">{runIds.map((id, i) => <button className="secondary" key={id} onClick={() => onEvidence(id)}>{p?.tasks.find(task => task.id === runTaskIds[i])?.title ?? '计算结果'}<ChevronRight size={14} /></button>)}</div>
             {!review && !busy && <button className="text-button" onClick={retryReview} disabled={stale}>重试 AI 解读（不重复计算）</button>}
           </article>}

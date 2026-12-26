@@ -4,6 +4,7 @@ import type { SqlJsStatic } from 'sql.js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { alignFollowUpPlan, createFollowUpScope } from '../src/follow-up'
 import { parseCSV } from '../src/data'
 import type { Dataset } from '../src/data'
 import type { HeatmapTask, HistoryTurn, PieTask, PlanResponse, Task } from '../src/ai'
@@ -50,6 +51,33 @@ beforeEach(() => {
     try { installSQL(database, data); return runExplore(database, data, spec) }
     finally { database.close() }
   })
+})
+
+it('追问按工作日分组时只沿用来源月的记录，保留新增筛选和有效的日期分桶', () => {
+  const csv = readFileSync(resolve('public/demo/uci-bike-sharing-day.csv'), 'utf8')
+  const bike = { ...dataset, ...parseCSV(csv), title: 'UCI Bike Sharing', sourceUrl: '', fingerprint: createHash('sha256').update(csv).digest('hex') }
+  const db = new SQL.Database()
+  try {
+    installSQL(db, bike)
+    const monthly = { x: 'dteday', metric: 'cnt', aggregate: 'sum', filter: '', value: '', from: '', to: '', unit: '', timeBucket: 'month' } as const
+    const scope = createFollowUpScope(bike, runAggregate(db, bike, monthly, '按月汇总', 1), '2012-02')
+    expect(scope.rowIds).toHaveLength(29)
+    const mapping = { ...monthly, x: 'workingday', metric: 'casual', from: scope.label, to: scope.label }
+    const task = { id: 'group', title: '按工作日汇总', chart: 'bar' as const, rationale: '分组追问', mapping }
+    const plan = response([task]).plan
+    const aligned = alignFollowUpPlan(plan, bike, scope)
+    const current = aligned.tasks[0]
+    if (!('mapping' in current)) throw new Error('追问缺少汇总任务')
+    const result = runAggregate(db, bike, current.mapping, '按工作日汇总', 2, scope)
+    expect(result.points.map(p=>[p.label,p.value])).toEqual([['0',4354],['1',4367]])
+    expect(result.points.flatMap(p=>p.rowIds).sort((a,b)=>a-b)).toEqual([...scope.rowIds].sort((a,b)=>a-b))
+    expect(alignFollowUpPlan(plan, bike)).toBe(plan)
+    const valid = response([{ ...task, mapping: { ...mapping, x: 'dteday' } }]).plan
+    expect(alignFollowUpPlan(valid, bike, scope)).toBe(valid)
+    const extra = { field: 'holiday', operator: 'eq' as const, value: '0' }
+    const filtered = response([{ ...task, mapping: { ...mapping, conditions: [{field:'dteday',operator:'eq',value:scope.label},extra] } }]).plan
+    expect(alignFollowUpPlan(filtered,bike,scope).tasks[0]).toMatchObject({ mapping: { conditions: [extra] } })
+  } finally { db.close() }
 })
 
 describe('计划任务隔离与证据绑定（真实 SEC 数据和 SQLite，非模型质量分数）', () => {
@@ -134,6 +162,7 @@ describe('计划任务隔离与证据绑定（真实 SEC 数据和 SQLite，非�
     ])
     expect(facts.every(fact => fact.text.startsWith('期末现金；'))).toBe(true)
     expect(facts.every(fact => fact.text.includes('数据快照=' + dataset.fingerprint))).toBe(true)
+    expect(facts.map(fact=>fact.value)).toEqual([23646000000,29965000000])
     expect(facts[0].text).toContain('23,646,000,000')
     expect(facts[1].text).toContain('29,965,000,000')
   })

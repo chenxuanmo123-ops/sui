@@ -556,13 +556,19 @@ export default function App() {
   }
   function showParent(id:number) {
     const parent=[...bundleRegistry.current.values()].find(item=>item.results.some(r=>r.id===id))
-    if(parent)showBundle(parent)
+    if (parent) { showBundle(parent); return }
+    const manual = history.find(item=>item.id===id)
+    if (manual) {
+      setBundle(null)
+      restore(manual)
+      requestAnimationFrame(()=>document.querySelector('.result-workspace')?.scrollIntoView({block:'start'}))
+    }
   }
   function askSelected(result:Analysis,label:string) {
     if(!dataset)return
     try {
       const scope=createFollowUpScope(dataset,result,label)
-      setAssistantSeed({question:'请在选定分组内，进一步比较其他合适维度的表现，并说明数据能支持的观察与限制。',context:'原问题：'+(bundle?.response.plan.goal||result.question).slice(0,800)+'\n已确认的来源口径：'+JSON.stringify(result.mapping).slice(0,1500)+'\n原分析假设：'+JSON.stringify(bundle?.response.plan.assumptions||[]).slice(0,900),scope,nonce:Date.now(),auto:true})
+      setAssistantSeed({question:'请在选定分组内，进一步比较其他合适维度的表现，并说明数据能支持的观察与限制。',context:'原问题：'+(bundle?.response.plan.goal||result.question).slice(0,800)+'\n已确认的来源口径：'+JSON.stringify(result.mapping).slice(0,1500)+'\n原分析假设：'+JSON.stringify(bundle?.response.plan.assumptions||[]).slice(0,900),scope,nonce:Date.now(),auto:false})
       setAssistantOpen(true)
     }catch(error){setError(error instanceof Error?error.message:'无法创建追问')}
   }
@@ -862,7 +868,7 @@ export default function App() {
               </section></details>
               {active && <div className="result-checkup-links"><button className="text-button" onClick={backToCheckup}><ListChecks size={15}/>回到数据体检</button><button className="text-button" onClick={()=>setRolesOpen(true)}>纠正字段类型</button><span>结果保留在“分析分支”，切换不会丢失。</span></div>}
               {active && dataset ? <section className="analysis-bundle manual-bundle" aria-label="本次分析结果">
-                <div className="result-workspace"><div className="bundle-grid single-result"><Suspense fallback={<p role="status">正在绘制分析结果…</p>}><ResultSheet key={active.id} result={active} dataset={dataset} overrides={fieldRoles} onEvidence={openAiEvidence} onUnit={declareUnit} /><ResultReady key={'ready-'+active.id} onReady={onManualReady}/></Suspense></div></div>
+                <div className="result-workspace"><div className="bundle-grid single-result"><Suspense fallback={<p role="status">正在绘制分析结果…</p>}><ResultSheet key={active.id} result={active} dataset={dataset} overrides={fieldRoles} onEvidence={openAiEvidence} onFollowUp={askSelected} onUnit={declareUnit} /><ResultReady key={'ready-'+active.id} onReady={onManualReady}/></Suspense></div></div>
               </section> : <div className="result-stage"><div className="result-stage-main"><section className="panel chart-panel is-empty"><div className="chart-empty"><div className="canvas-emblem"><FileSpreadsheet size={36} strokeWidth={1.3} /><span><Settings2 size={16} /></span></div><span className="empty-kicker">你的数据，你的分析方向</span><h3>{dataset ? (models.ready ? '数据已就绪，先问一个好问题。' : '数据已就绪，可以从字段开始。') : '让一份数据，回答一个真实问题。'}</h3><p>{dataset ? (models.ready ? '在 AI 助手中说明你想解决的问题与业务口径。确认计划后，计算结果将显示在这里。' : '当前站点尚未配置 AI 模型。先选分组与指标做一次真实计算，图表、来源与报告同样可用；配置模型后再让 AI 规划。') : '导入 CSV，告诉 AI 你关心什么。从理解数据到图表与证据，在同一个工作台完成。'}</p><div className="empty-actions">{dataset && !models.ready ? <><button className="primary" onClick={() => setInspectorOpen(true)}><Table2 size={17} />手动选择字段与计算</button><button className="text-button" onClick={() => models.profiles.length ? setAssistantOpen(true) : setShowModels(true)}>{models.profiles.length ? '改用 AI 规划' : '配置分析模型'}<ArrowUpRight size={15} /></button></> : <><button className="primary" onClick={() => dataset ? setAssistantOpen(true) : pickFile()}>{dataset ? <MessageSquareText size={17} /> : <Upload size={17} />}{dataset ? '开始 AI 分析' : '导入我的数据'}</button><button className="text-button" disabled={loading} onClick={() => dataset ? setShowModels(true) : void loadPublicDataset()}>{dataset ? '配置分析模型' : '使用可验证的公开数据'}<ArrowUpRight size={15} /></button></>}</div><div className="canvas-principles"><span><Database size={15} />原始记录保留</span><span><Check size={15} />确认口径后计算</span><span><ShieldCheck size={15} />结论有据可查</span></div></div></section></div></div>}
               </div></div></div></div></div>}
           </section>

@@ -37,7 +37,7 @@ export type ExecutionOptions = { signal?: AbortSignal; onProgress?: (event: Task
 export type ExploreExecution = { taskId: string; title: string; result: ExploreResult };
 export type PlanExecution = { results: Analysis[]; explores: ExploreExecution[]; failures: { taskId: string; title: string; error: string }[]; cancelled?: boolean; pendingTaskIds?: string[] };
 export type PlanResponse = { counts?: {field:string; missing:number}[]; scope?: AnalysisScope; plan: Plan; datasetHash: string; model: string; providerName: string; generatedAt: string; references?: ReferenceExcerpt[]; tools?: { round?: number; term: string; title: string; source: string; url: string; error?: string }[]; toolNote?: string };
-export type Fact = { roles?: string[]; comparison?: 'median' | 'total'; pairedWith?: string; id: string; text: string; taskId: string; analysisId: number; label?: string };
+export type Fact = { value?: number; roles?: string[]; comparison?: 'median' | 'total'; pairedWith?: string; id: string; text: string; taskId: string; analysisId: number; label?: string };
 /** A completed turn sent back for continuity. It carries no raw rows and is
  * explicitly not evidence for later plans; every new number is recomputed. */
 export type HistoryTurn = { question: string; goal: string; tasks: string[]; scopeLabel?: string; facts: { label: string; text: string }[] };
@@ -349,7 +349,7 @@ export function evidenceFacts(plan: Plan, results: Analysis[], dataset?: Dataset
       ];
       const text = task.title + (r.mapping.tagSeparator ? '；'+tagNote(r.mapping.tagSeparator) : '') + '；口径=' + JSON.stringify(r.mapping) + '；分组=' + p.label + '；结果=' + formatNumber(p.value, 8) + (r.mapping.unit ? ' ' + r.mapping.unit : '（单位未确认）') + (p.rate ? '；分子=' + p.rate.numerator + '；分母=' + p.rate.denominator + '；排除未知或缺失结果=' + p.rate.excluded : '') + '；来源记录数=' + p.rowIds.length + (r.scope ? '；追问范围=' + JSON.stringify(r.scope.label) + '；锁定来源分析=' + r.scope.parentAnalysisId + '；锁定匹配行数=' + r.scope.rowIds.length : '') + '；数据快照=' + r.datasetHash;
       return {
-        id: task.id + ':fact' + j, roles, taskId: task.id, analysisId: r.id, label: p.label,
+        id: task.id + ':fact' + j, value: p.value, roles, taskId: task.id, analysisId: r.id, label: p.label,
         ...(check ? { pairedWith: check.pairedWith, comparison: median ? 'median' as const : 'total' as const } : {}),
         text: text + (check?.detail ?? ''),
       };
