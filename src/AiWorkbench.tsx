@@ -1,3 +1,5 @@
+import { profilePlan } from '../server/profile-answer.mjs';
+import { tagNote } from './tag-groups';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { BookOpen, Bot, BrainCircuit, ChevronRight, ExternalLink, FileText, Globe, LoaderCircle, MessageSquareText, Settings2, Sparkles, X } from 'lucide-react';
@@ -41,7 +43,7 @@ function KnowledgeBlock({ items }: { items: KnowledgeAnswer[] }) {
 function describeMapping(mapping: Mapping) {
   const bucket = mapping.timeBucket === 'month' ? '（按月）' : mapping.timeBucket === 'year' ? '（按年）' : '';
   const filters = [mapping.filter ? mapping.filter + ' = “' + mapping.value + '”' : '', ...(mapping.conditions ?? []).map(conditionText)].filter(Boolean);
-  return ['按 ' + mapping.x + bucket + ' 分组', '指标：' + mapping.metric, '汇总：' + (mapping.rate ? '条件计数比例；分子 ' + mapping.metric + '=' + JSON.stringify(mapping.rate.successValue) + '；分母 ' + JSON.stringify(mapping.rate.eligibleValues) : aggregateNames[mapping.aggregate]), '筛选：' + (filters.join('，') || '不筛选'), '分组范围：' + (mapping.from || '不限') + ' → ' + (mapping.to || '不限'), '单位：' + (mapping.unit || '待确认')].join('；');
+  return ['按 ' + mapping.x + bucket + ' 分组' + (mapping.tagSeparator ? ' · '+tagNote(mapping.tagSeparator) : ''), '指标：' + mapping.metric, '汇总：' + (mapping.rate ? '条件计数比例；分子 ' + mapping.metric + '=' + JSON.stringify(mapping.rate.successValue) + '；分母 ' + JSON.stringify(mapping.rate.eligibleValues) : aggregateNames[mapping.aggregate]), '筛选：' + (filters.join('，') || '不筛选'), '分组范围：' + (mapping.from || '不限') + ' → ' + (mapping.to || '不限'), '单位：' + (mapping.unit || '待确认')].join('；');
 }
 const DEFAULT_QUESTION = '请先检查当前数据的结构与质量，提出可执行的描述性探索计划；业务含义不确定时明确标注，不推断总体或因果。';
 /** Mark a scroller so CSS can fade the edge that still has content behind it.
@@ -135,6 +137,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
   const [context, setContext] = useState('');
   const requestContext = [context, scope ? scopeContext(scope) : ''].filter(Boolean).join('\n\n');
   const question = goal.trim() || DEFAULT_QUESTION;
+  const mayCheckMissing = !requestContext.trim() && /空值|缺失|为空|空白|有空的|未填|漏填|是否完整|missing|null/i.test(question);
   const [samples, setSamples] = useState(false);
   const [categories, setCategories] = useState(false);
   const [runResults, setRunResults] = useState<Analysis[]>([]);
@@ -366,7 +369,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     setEvents(e => [...e, '已取消模型请求；已完成的计算结果保留。']);
   }
   async function plan(e?: FormEvent, askedOverride?: string) {
-    e?.preventDefault(); if (!dataset || busy || !ready) return;
+    e?.preventDefault(); if (!dataset || busy || (!ready && !mayCheckMissing)) return;
     const asked = (askedOverride ?? goal).trim() || DEFAULT_QUESTION;
     // When a suggested question is sent directly, mark the plan against the
     // goal it will become, so it is not treated as stale on the next render.
@@ -384,6 +387,14 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
     try {
       if (scope) validateScope(dataset, scope);
       if(requestContext.length>5000) throw new Error('背景与追问范围合计超过 5000 字，请缩短业务背景后重新规划。');
+      const snapshot = datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels);
+      const local = !scope && !requestContext.trim() ? profilePlan(asked, snapshot) : undefined;
+      if (local) {
+        setLive([]); setPlanned(local); setPlannedInput(key);
+        setEvents(events=>[...events,'已读取本表空值计数，未向模型发送问题或数据。']);
+        return;
+      }
+      if (!ready) throw new Error('包含范围或其他分析要求，请先连接模型，或在数据体检中查看全表空值。');
       const target = referenceQuery(asked,requestContext);
       const selection = target===query && match ? match : vectors
         ? await semantic.search(allRefDocs,target,c.signal)
@@ -396,11 +407,18 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
       setRetrieval(notice);
       setEvents(events=>[...events,notice,'正在向模型请求分析计划。']);
       progress(current)({kind:'phase',text:'正在请求分析计划'});
-      const response = await aiRequest<PlanResponse>('plan', { ...providerBody, question: asked, context: requestContext, inspectFields, allowTools, includeSamples: samples, includeCategories: categories, dataset: datasetContext(dataset, samples, categories, confirmedRoles, fieldLabels), ...(excerpts.length ? { references:excerpts } : {}), ...(history.length ? { history } : {}) }, c.signal, progress(current));
+      const response = await aiRequest<PlanResponse>('plan', { ...providerBody, question: asked, context: requestContext, inspectFields, allowTools, includeSamples: samples, includeCategories: categories, dataset: snapshot, ...(excerpts.length ? { references:excerpts } : {}), ...(history.length ? { history } : {}) }, c.signal, progress(current));
       if (current !== version.current || key !== inputRef.current) return;
+      if (response.counts) {
+        if (scope || requestContext.trim() || response.datasetHash!==snapshot.hash || !response.counts.length ||
+            !response.counts.every(c=>snapshot.columns.some(col=>col.field===c.field && col.missing===c.missing))) {
+          throw new Error('体检计数与当前表不一致，已停止显示。请重新核对数据。');
+        }
+        setRetrieval('');
+      }
       setPlanned({ ...response, scope }); setPlannedInput(key);
       setOptionsOpen(false); setView(response.plan.tasks.length ? 'analysis' : 'chat');
-      setEvents(events => [...events, ...(response.tools?.length ? ['规划前调用了 ' + response.tools.length + ' 次工具查询：' + response.tools.map(t => t.term).join('、') + (response.tools.some(t => !t.error) ? '（字段摘要和术语仅辅助规划）。' : '（查询失败，未使用外部内容）。')] : []), ...(response.toolNote ? [response.toolNote] : []), ...(response.plan.knowledge?.length ? ['模型补充了 ' + response.plan.knowledge.length + ' 条通用知识回答：不来自当前数据，不参与计算，也不能作为计算证据。'] : []), response.plan.questions.length && response.plan.tasks.length ? '模型标记了待确认口径，但已给出可安全执行的描述性任务。' : response.plan.questions.length ? '当前没有可安全执行的任务，请补充澄清信息后重新规划。' : response.plan.tasks.length ? '模型计划通过结构与字段校验，等待确认口径。' : response.plan.assumptions.length ? '模型依据数据体检档案直接给出回答，未生成计算任务。' : '模型只给出了通用知识回答；当前数据没有可安全执行的计算任务。']);
+      setEvents(events => [...events, ...(response.tools?.length ? ['规划前调用了 ' + response.tools.length + ' 次工具查询：' + response.tools.map(t => t.term).join('、') + (response.tools.some(t => !t.error) ? '（字段摘要和术语仅辅助规划）。' : '（查询失败，未使用外部内容）。')] : []), ...(response.toolNote ? [response.toolNote] : []), ...(response.plan.knowledge?.length ? ['模型补充了 ' + response.plan.knowledge.length + ' 条通用知识回答：不来自当前数据，不参与计算，也不能作为计算证据。'] : []), response.plan.questions.length && response.plan.tasks.length ? '模型标记了待确认口径，但已给出可安全执行的描述性任务。' : response.plan.questions.length ? '当前没有可安全执行的任务，请补充澄清信息后重新规划。' : response.plan.tasks.length ? '模型计划通过结构与字段校验，等待确认口径。' : response.counts ? '已与当前数据快照逐列核对，无需调用模型。' : '模型只给出了通用知识回答；当前数据没有可安全执行的计算任务。']);
     } catch (e) { if (current === version.current) setError(e instanceof Error ? e.message : '规划失败'); }
     finally { if (current === version.current) setBusy(''); }
   }
@@ -610,9 +628,9 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             <div className="ai-msg ai-msg-user"><p>{currentQuestion}</p></div>
             <div className="ai-msg ai-msg-assistant">
               <div className="ai-msg-meta"><Bot size={14} />分析计划 · {planned.model}</div>
-              <p>{p!.tasks.length ? '我把问题拆成了可执行的任务。先核对口径，再确认计算。' : !p!.questions.length && p!.assumptions.length > 0 ? '根据当前数据的字段体检档案，直接回答如下（这类元信息问题无需生成图表任务）：' : (p!.knowledge?.length ?? 0) > 0 ? '问题里有一部分无法用当前数据计算，我先给出通用知识说明，并列出需要补充的口径。' : '这份数据还不足以安全执行，需要你先补充下面的口径。'}</p>
+              <p>{p!.tasks.length ? '我把问题拆成了可执行的任务。先核对口径，再确认计算。' : planned.counts?.length ? '全表空值统计 · 已与本地字段体检核对' : (p!.knowledge?.length ?? 0) > 0 ? '问题里有一部分无法用当前数据计算，我先给出通用知识说明，并列出需要补充的口径。' : '这份数据还不足以安全执行，需要你先补充下面的口径。'}</p>
               {p!.tasks.length > 0 && <ul>{p!.tasks.slice(0, 4).map(task => <li key={task.id}>{task.title}</li>)}</ul>}
-              {!p!.tasks.length && !p!.questions.length && p!.assumptions.length > 0 && <ul>{p!.assumptions.map((a, i) => <li key={'meta-' + i}>{a}</li>)}</ul>}
+              {planned.counts && <ul>{planned.counts.map(c=><li key={c.field}>{c.field} 有 {c.missing} 条空值。</li>)}</ul>}
               {(p!.knowledge?.length ?? 0) > 0 && <KnowledgeBlock items={p!.knowledge!} />}
               {retrieval && <p className="ai-msg-note">{retrieval}</p>}
               {planned.tools?.length ? <p className="ai-msg-note">规划前调用工具查询：{planned.tools.map(t => t.term + (t.error ? '（查询失败，未使用外部内容）' : t.source==='字段概览' ? '（'+t.title+'）' : t.source ? '（' + t.source + '）' : '')).join('、')}。{planned.tools.some(t => !t.error) ? '字段摘要只辅助规划，公开百科只作背景。' : '本次没有获得外部资料，未影响计算与证据。'}</p> : null}{planned.toolNote ? <p className="ai-msg-note">{planned.toolNote}</p> : null}{p!.questions.length > 0 && <p className="ai-msg-note">{p!.questions.length} 个口径问题待核对，不会阻止已列出的安全任务；补充背景后可以重新规划。</p>}
@@ -688,10 +706,10 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
             <div className="ai-actions">
               <button type="button" className="text-button chat-options-toggle" aria-controls="chat-options" aria-expanded={optionsOpen} onClick={()=>setOptionsOpen(!optionsOpen)}><Settings2 size={15}/>{optionsOpen?'收起':'选项'}{inspectFields?' · 核对':''}{allowTools?' · 联网':''}</button>
               <button title="仅解释概念，不使用当前数据" className="text-button" type="button" onClick={() => void askConcept()} disabled={!goal.trim() || !ready || !!busy || askBusy}><BookOpen size={14} />{askBusy ? "正在生成…" : "问概念"}</button>
-              <button className="primary" type="submit" disabled={!dataset || loading || !ready || !!busy || askBusy}>{busy === 'plan' ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy === 'plan' ? 'AI 正在理解目标…' : '与 AI 一起分析'}</button>
+              <button className="primary" type="submit" disabled={!dataset || loading || (!ready && !mayCheckMissing) || !!busy || askBusy}>{busy === 'plan' ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy === 'plan' ? 'AI 正在理解目标…' : !ready && mayCheckMissing ? '核对本表空值' : '与 AI 一起分析'}</button>
               {busy && <button className="secondary" type="button" onClick={cancel} disabled={stopping}>{busy === 'execute' ? (stopping ? '正在停止…' : '停止计算') : '取消请求'}</button>}
             </div>
-            <p className="ai-hint">{!dataset?'请先导入数据。':'模型接收问题与字段摘要，文件留在本机。'}{samples || categories ? '已授权附加数据。':''}</p>
+            <p className="ai-hint">{!dataset?'请先导入数据。':planned?.counts && plannedInput===inputKey?'本次直接读取体检计数，未调用模型。':'模型接收问题与字段摘要，文件留在本机。'}{!planned?.counts && (samples || categories) ? '已授权附加数据。':''}</p>
             <div id="chat-options" hidden={!optionsOpen}>
               {profiles.length > 0 && <div className="ai-connection"><span className="service-state">{status}</span><label>当前模型<select aria-label="分析模型" value={providerId} onChange={e => onSelect(e.target.value)} disabled={!!busy}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}</select></label>{selected?.source === 'browser' && !ready && <button type="button" className="text-button" onClick={onConfigure}>补填 API Key 后开始分析</button>}</div>}
               <div className="chat-tools">
@@ -732,6 +750,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
           {resumePending && !busy && <p>还有 {pendingTaskIds?.length} 项未完成。核对计划并确认后，仅继续这些任务。</p>}
         </div>}
         {p && <div className="ai-plan"><div className="ai-plan-title"><h3>{p.questions.length && p.tasks.length ? '先看可执行结果，并确认这些口径' : p.tasks.length ? '请确认分析方向与口径' : (p.knowledge?.length ?? 0) > 0 ? '通用知识回答与数据边界' : p.questions.length ? '先补齐这些信息' : '数据档案与口径说明'}</h3><small>{planned.providerName} · {planned.model}</small></div><dl className="ai-understanding"><div><dt>决策问题</dt><dd>{p.goal}</dd></div><div><dt>适用场景</dt><dd>{p.scene}</dd></div><div><dt>数据粒度</dt><dd>{p.grain}</dd></div></dl>
+          {planned.counts && <ul>{planned.counts.map(c=><li key={c.field}>{c.field} 有 {c.missing} 条空值。</li>)}</ul>}
           {retrieval && <p className="ai-msg-note">{retrieval}</p>}
           {!!planned.tools?.length && <details className="ai-reference-sent"><summary>查看规划前的 {planned.tools.length} 次核查</summary><ol>{planned.tools.map((t,i)=><li key={i}>{t.round && '第 '+t.round+' 轮 · '}{t.term} · {t.error||t.title}</li>)}</ol></details>}
           {planned.toolNote && <p className="ai-msg-note">{planned.toolNote}</p>}
@@ -740,7 +759,7 @@ export default function AiWorkbench({ seed, dataset, confirmedRoles, loading, on
           {(p.hypotheses ?? []).length > 0 && <div className="ai-hypotheses"><h4>候选解释（待真实结果验证）</h4><ol>{(p.hypotheses ?? []).map(h => <li key={h.id}><strong>{h.statement}</strong><span>验证任务：{h.testTaskIds.map(id => p.tasks.find(task => task.id === id)?.title || id).join('、')}</span></li>)}</ol><p>候选解释不是结论。系统只比较绑定任务的真实计算结果，不能仅凭相关变化证明原因。</p></div>}
           {p.questions.length > 0 && <div className="ai-questions"><ul>{p.questions.map((q, i) => <li key={i}>{q}</li>)}</ul><p>{p.tasks.length ? '这些问题不会阻止当前安全的描述性计算；补充后重新规划可获得更精确的口径。' : '请在上方展开的“业务背景与字段口径”补充这些问题，再点分析按钮。当前没有可安全执行的任务。'}</p></div>}
           {filterWarnings.length > 0 && <div className="ai-execution-warnings ai-preflight-warnings" role="status"><strong>计算前发现筛选问题</strong><ul>{filterWarnings.map(warning => <li key={warning.taskId}><b>{warning.title}</b>：{warning.message}</li>)}</ul><p>仅在本地检查等值筛选与空值条件，不额外发送原始值，也不自动改写计划。其他任务仍可计算；范围、分桶和有效数值以真实 SQL 结果为准。</p></div>}
-          {p.tasks.length > 0 && <><ol className="ai-tasks">{p.tasks.map(t => <li key={t.id}><strong>{t.title}</strong><p>{t.rationale}</p><div className="ai-task-mapping">{t.chart === 'scatter' ? <><span>散点：横轴 {labels.field(t.scatter.x)} × 纵轴 {labels.field(t.scatter.y)}</span>{t.scatter.filter && <span>筛选：{labels.field(t.scatter.filter)} = {t.scatter.value}</span>}<span>计算：当前筛选下全部有效配对的 Pearson r，仅描述线性同步，不是因果或预测</span></> : t.chart === 'heatmap' ? <><span>热力图：横轴 {labels.field(t.heatmap.x)} × 纵轴 {labels.field(t.heatmap.y)}</span><span>指标：{labels.field(t.heatmap.metric)} · {aggregateNames[t.heatmap.aggregate]}</span>{t.heatmap.filter && <span>筛选：{labels.field(t.heatmap.filter)} = {t.heatmap.value}</span>}<span>计算：每个维度组合的真实聚合值；数据中不存在的组合留空，不按 0 处理，也不能推断未出现的组合</span></> : t.chart === 'pie' ? <><span>饼图：分组 {labels.field(t.pie.x)}</span><span>指标：{labels.field(t.pie.metric)} · {aggregateNames[t.pie.aggregate]}</span>{t.pie.filter && <span>筛选：{labels.field(t.pie.filter)} = {t.pie.value}</span>}<span>计算：当前筛选下各分组占总和的比例；范围外记录不计入，占比不是因果或总体份额</span></> : <><span>分组：{labels.field(t.mapping.x)}{t.mapping.timeBucket && t.mapping.timeBucket !== 'none' ? '（按' + (t.mapping.timeBucket === 'month' ? '月' : '年') + '）' : ''}</span><span>指标：{labels.field(t.mapping.metric)} · {t.mapping.rate ? '比例（%）' : aggregateNames[t.mapping.aggregate]}</span>{t.mapping.rate && <span>分子：{labels.field(t.mapping.metric)} = {JSON.stringify(t.mapping.rate.successValue)}；分母：{JSON.stringify(t.mapping.rate.eligibleValues)}；未知结果排除</span>}<span>单位：{t.mapping.unit || '未确认'}</span><span>分组范围：{t.mapping.from || '不限'} → {t.mapping.to || '不限'}</span>{t.mapping.filter && <span>筛选：{labels.field(t.mapping.filter)} = {t.mapping.value}</span>}{t.mapping.conditions?.map((c, i) => <span key={i}>{labels.field(c.field)} {conditionOperator(c.operator)}{conditionIsBlank(c.operator) ? '' : ' ' + c.value}</span>)}</>}</div></li>)}</ol><label className="ai-check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} disabled={stale || !!busy} />我已核对行粒度、指标含义、单位、筛选与汇总方式，允许按此计划计算</label><button className="primary" type="button" onClick={() => void execute()} disabled={!confirmed || stale || !!busy || loading || (hasExecuted && !pendingTaskIds)}>{pendingTaskIds ? (resumePending ? '确认并继续未完成任务' : '确认修正并重算失败任务') : '确认计划并计算'}<ChevronRight size={16} /></button></>}
+          {p.tasks.length > 0 && <><ol className="ai-tasks">{p.tasks.map(t => <li key={t.id}><strong>{t.title}</strong><p>{t.rationale}</p><div className="ai-task-mapping">{t.chart === 'scatter' ? <><span>散点：横轴 {labels.field(t.scatter.x)} × 纵轴 {labels.field(t.scatter.y)}</span>{t.scatter.filter && <span>筛选：{labels.field(t.scatter.filter)} = {t.scatter.value}</span>}<span>计算：当前筛选下全部有效配对的 Pearson r，仅描述线性同步，不是因果或预测</span></> : t.chart === 'heatmap' ? <><span>热力图：横轴 {labels.field(t.heatmap.x)} × 纵轴 {labels.field(t.heatmap.y)}</span><span>指标：{labels.field(t.heatmap.metric)} · {aggregateNames[t.heatmap.aggregate]}</span>{t.heatmap.filter && <span>筛选：{labels.field(t.heatmap.filter)} = {t.heatmap.value}</span>}<span>计算：每个维度组合的真实聚合值；数据中不存在的组合留空，不按 0 处理，也不能推断未出现的组合</span></> : t.chart === 'pie' ? <><span>饼图：分组 {labels.field(t.pie.x)}</span><span>指标：{labels.field(t.pie.metric)} · {aggregateNames[t.pie.aggregate]}</span>{t.pie.filter && <span>筛选：{labels.field(t.pie.filter)} = {t.pie.value}</span>}<span>计算：当前筛选下各分组占总和的比例；范围外记录不计入，占比不是因果或总体份额</span></> : <><span>分组：{labels.field(t.mapping.x)}{t.mapping.tagSeparator && ' · '+tagNote(t.mapping.tagSeparator)}{t.mapping.timeBucket && t.mapping.timeBucket !== 'none' ? '（按' + (t.mapping.timeBucket === 'month' ? '月' : '年') + '）' : ''}</span><span>指标：{labels.field(t.mapping.metric)} · {t.mapping.rate ? '比例（%）' : aggregateNames[t.mapping.aggregate]}</span>{t.mapping.rate && <span>分子：{labels.field(t.mapping.metric)} = {JSON.stringify(t.mapping.rate.successValue)}；分母：{JSON.stringify(t.mapping.rate.eligibleValues)}；未知结果排除</span>}<span>单位：{t.mapping.unit || '未确认'}</span><span>分组范围：{t.mapping.from || '不限'} → {t.mapping.to || '不限'}</span>{t.mapping.filter && <span>筛选：{labels.field(t.mapping.filter)} = {t.mapping.value}</span>}{t.mapping.conditions?.map((c, i) => <span key={i}>{labels.field(c.field)} {conditionOperator(c.operator)}{conditionIsBlank(c.operator) ? '' : ' ' + c.value}</span>)}</>}</div></li>)}</ol><label className="ai-check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} disabled={stale || !!busy} />我已核对行粒度、指标含义、单位、筛选与汇总方式，允许按此计划计算</label><button className="primary" type="button" onClick={() => void execute()} disabled={!confirmed || stale || !!busy || loading || (hasExecuted && !pendingTaskIds)}>{pendingTaskIds ? (resumePending ? '确认并继续未完成任务' : '确认修正并重算失败任务') : '确认计划并计算'}<ChevronRight size={16} /></button></>}
           {p.limitations.length > 0 && <div className="ai-limits"><strong>本次分析的边界</strong><ul>{p.limitations.map((v, i) => <li key={i}>{v}</li>)}</ul></div>}
           {(planned.references?.length ?? 0) > 0 && <details className="ai-reference-sent"><summary>本次计划已发送的参考资料</summary><ul>{planned.references?.map(ref => <li key={ref.id}><b>{ref.title}</b>{ref.page ? ' · 第 ' + ref.page + ' 页' : ''}{ref.source === 'method' ? ' · 内置知识库' : ref.source === 'dataset' ? ' · 本表档案' : ' · 上传资料'}<code>{ref.id}</code></li>)}</ul><p>资料只用于口径与限制提示，未作为计算证据。</p></details>}
         </div>}

@@ -1,3 +1,4 @@
+import { tagDefaults } from './tag-groups'
 import type { SourceNotes } from './provenance'
 import { aggregateDataset } from './engine'
 import { isOwidHeaders } from './owid-labels'
@@ -8,7 +9,7 @@ export type Dataset = { sourceNotes?: SourceNotes; originalFileHash?: string; or
 export type Profile = { key: string; kind: '数值' | '文本' | '时间候选'; missing: number; numeric: number; nonempty: number }
 export type RateDefinition = { successValue: string; eligibleValues: string[] }
 export type Aggregate = 'sum' | 'average' | 'count' | 'distinct' | 'min' | 'max' | 'median' | 'p25' | 'p75'
-export type Mapping = { rate?: RateDefinition; x: string; metric: string; filter: string; value: string; from: string; to: string; unit: string; aggregate: Aggregate; timeBucket?: 'none' | 'month' | 'year'; conditions?: { field: string; operator: 'eq' | 'gte' | 'lte' | 'empty' | 'notEmpty'; value: string }[] }
+export type Mapping = { tagSeparator?: string; rate?: RateDefinition; x: string; metric: string; filter: string; value: string; from: string; to: string; unit: string; aggregate: Aggregate; timeBucket?: 'none' | 'month' | 'year'; conditions?: { field: string; operator: 'eq' | 'gte' | 'lte' | 'empty' | 'notEmpty'; value: string }[] }
 export type RateCounts = { numerator: number; denominator: number; excluded: number }
 export type AnalysisScope = { datasetHash: string; loadedAt: string; parentAnalysisId: number; parentTitle: string; label: string; rowIds: number[]; baseline: { metric: string; aggregate: Mapping['aggregate']; unit: string; value: number; rate?: RateDefinition; counts?: RateCounts } }
 export type Point = { scopeRowIds?: number[]; excludedRowIds?: number[]; rate?: RateCounts; label: string; value: number; rowIds: number[] }
@@ -142,7 +143,10 @@ export function profileDataset(dataset: Dataset): Profile[] {
 }
 export function defaultMapping(dataset: Dataset, profiles: Profile[]): Mapping {
   if (dataset.isPublic || isOwidHeaders(dataset.headers)) return { x: 'year', metric: 'renewables_electricity', filter: 'country', value: 'China', from: '2015', to: '2022', unit: 'TWh', aggregate: 'sum' }
-  return { x: profiles.find(p => p.kind === '时间候选')?.key ?? profiles.find(p => p.kind === '文本')?.key ?? dataset.headers[0], metric: profiles.find(p => p.kind === '数值')?.key ?? '', filter: '', value: '', from: '', to: '', unit: '', aggregate: 'sum' }
+  const x = profiles.find(p => p.kind === '时间候选')?.key ?? profiles.find(p => p.kind === '文本')?.key ?? dataset.headers[0]
+  const tags = tagDefaults(dataset, x)
+  if (tags.tagSeparator) return { x, ...tags, filter:'', value:'', from:'', to:'', timeBucket:'none', unit: tags.aggregate==='distinct' ? '个问题' : '条' }
+  return { x, metric: profiles.find(p => p.kind === '数值')?.key ?? '', filter: '', value: '', from: '', to: '', unit: '', aggregate: 'sum' }
 }
 export function compareLabels(a: string, b: string): number {
   const an = numberValue(a), bn = numberValue(b)

@@ -1,3 +1,4 @@
+import { tagNote } from './tag-groups'
 import MonthReview from './MonthReview'
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, CornerDownRight, MousePointer2, ShieldCheck, X } from 'lucide-react'
@@ -133,6 +134,7 @@ export function ResultSheet({ result, dataset, overrides, onEvidence, onFollowUp
           <span><b>分母</b> {formatNumber(result.rateSummary.denominator, 0)}</span>
           <span><b>排除</b> {result.rateSummary.excluded} 条未知或缺失</span>
         </div>}
+        {result.mapping.tagSeparator && <p className="bundle-formula">{tagNote(result.mapping.tagSeparator)}</p>}
         {result.mapping.rate && <p className="bundle-formula">分子：{labels.field(result.mapping.metric)} = {JSON.stringify(result.mapping.rate.successValue)}；分母：{JSON.stringify(result.mapping.rate.eligibleValues)}。总体比例按总分子 ÷ 总分母计算。</p>}
         <div data-tour="receipt" />
         <div className="evidence-receipt" aria-label="这条结论的证据">

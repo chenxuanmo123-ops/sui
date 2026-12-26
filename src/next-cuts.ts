@@ -51,7 +51,7 @@ export function buildNextCuts(result: Analysis, checkup: Checkup, limit = DEFAUL
       kind: 'time',
       label: timeLabel(time, timeBucket, fieldLabel),
       why: `${fieldLabel(time.key)} 覆盖 ${time.time?.min ?? '未知'}–${time.time?.max ?? '未知'}。换到时间维度只是改变分组方式，指标、筛选和汇总方式都不变，仍然不能据此判断原因。`,
-      mapping: { ...mapping, x: time.key, timeBucket },
+      mapping: { ...mapping, tagSeparator:undefined, x: time.key, timeBucket },
     })
   }
 
@@ -68,7 +68,7 @@ export function buildNextCuts(result: Analysis, checkup: Checkup, limit = DEFAUL
       kind: 'category',
       label: `按「${fieldLabel(field.key)}」看`,
       why: `${fieldLabel(field.key)} 有 ${field.unique} 个取值。用同一指标、同一筛选条件和同一汇总方式重新分组，结果由本地 SQLite 重新计算。`,
-      mapping: { ...mapping, x: field.key, timeBucket: 'none' },
+      mapping: { ...mapping, tagSeparator:undefined, x: field.key, timeBucket: 'none' },
     })
   }
 

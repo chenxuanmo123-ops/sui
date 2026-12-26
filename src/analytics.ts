@@ -1,3 +1,4 @@
+import { tagScope, tagNote } from './tag-groups'
 import type { Database, SqlValue } from 'sql.js'
 import { bucketLabel, compareLabels, numberValue, summarize, aggregateNames } from './data'
 import type { Analysis, AnalysisScope, Dataset, Mapping } from './data'
@@ -6,7 +7,7 @@ import { exportColumnNames } from './sql-names'
 import { linearTrend, pearsonFromCentered, timeIndex } from './statistics'
 import type { Correlation, TimeTrend } from './statistics'
 export type ChartKind = 'line' | 'bar' | 'scatter' | 'heatmap' | 'pie' | 'table'
-export type ExploreSpec = { kind: ChartKind; x: string; y: string; metric: string; aggregate: Mapping['aggregate']; filter: string; value: string; bucket: Mapping['timeBucket']; sort: 'label' | 'desc'; limit: number }
+export type ExploreSpec = { tagSeparator?: string; kind: ChartKind; x: string; y: string; metric: string; aggregate: Mapping['aggregate']; filter: string; value: string; bucket: Mapping['timeBucket']; sort: 'label' | 'desc'; limit: number }
 export type ExploreResult = { columns: string[]; rows: (string | number | null)[][]; rowIds: number[][]; sql: string; parameters: SqlValue[]; total: number; excluded: number; truncated: boolean; datasetHash: string; spec: ExploreSpec; trend?: TimeTrend; correlation?: Correlation }
 export const col = (d: Dataset, key: string) => { const i = d.headers.indexOf(key); if (i < 0) throw new Error('字段不存在：' + key); return '"c' + i + '"' }
 export function installSQL(db: Database, d: Dataset) {
@@ -45,7 +46,7 @@ export function runAggregate(db: Database, d: Dataset, m: Mapping, question: str
  const x=col(d,m.x), metric=col(d,m.metric)
  if (m.x===m.metric && m.aggregate!=='count') throw new Error('分组字段和指标不能是同一列，请重新选择。')
  if (m.from && m.to && compareLabels(m.from,m.to)>0) throw new Error('起点不能晚于终点。')
- const params: SqlValue[]=[m.timeBucket ?? 'none']; const predicates: string[]=[]
+ const params: SqlValue[]=m.tagSeparator ? [] : [m.timeBucket ?? 'none']; const predicates: string[]=[]
  if(rowScope) predicates.push('_record IN ('+rowScope.rowIds.join(',')+')')
  if (m.filter) { if(!m.value) throw new Error('请选择筛选值'); predicates.push(col(d,m.filter)+' = ?'); params.push(m.value) }
  for(const c of m.conditions ?? []) { if(!['eq','gte','lte','empty','notEmpty'].includes(c.operator)) throw new Error('无效筛选条件'); const ccol=col(d,c.field); if(c.operator==='empty') predicates.push('('+ccol+' IS NULL OR TRIM('+ccol+") = '')"); else if(c.operator==='notEmpty') predicates.push('('+ccol+' IS NOT NULL AND TRIM('+ccol+") <> '')"); else { predicates.push(c.operator==='eq' ? ccol+' = ?' : ccol+' IS NOT NULL AND compare_labels('+ccol+', ?) '+(c.operator==='gte'?'>=':'<=')+' 0'); params.push(c.value) } }
@@ -55,6 +56,13 @@ export function runAggregate(db: Database, d: Dataset, m: Mapping, question: str
  const labelExpr=blankGroup?`CASE WHEN TRIM(COALESCE(${x}, '')) <> '' THEN time_bucket(${x}, ?) ELSE '（空）' END`:`CASE WHEN TRIM(COALESCE(${x}, '')) <> '' THEN time_bucket(${x}, ?) ELSE NULL END`
  const cte=`WITH scoped AS (SELECT _record, ${x} AS raw_label, ${metric} AS raw_value, ${labelExpr} AS label FROM data${predicates.length ? ' WHERE ' + predicates.join(' AND ') : ''}), selected AS (SELECT * FROM scoped WHERE label IS NOT NULL`
  let scope=cte
+ if(m.tagSeparator){
+  if (m.rate || (m.timeBucket && m.timeBucket!=='none') || !['count','distinct'].includes(m.aggregate))
+    throw new Error('单标签统计请用记录数或去重数，并保持原分组。')
+  params.push(m.tagSeparator)
+  scope=tagScope(m.tagSeparator,x,metric,predicates.length?' WHERE '+predicates.join(' AND '):'')+
+    ', selected AS (SELECT * FROM scoped WHERE label IS NOT NULL'
+ }
  if(m.from) {scope+=' AND compare_labels(label, ?) >= 0';params.push(m.from)}
  if(m.to) {scope+=' AND compare_labels(label, ?) <= 0';params.push(m.to)}
  scope+=')'
@@ -103,8 +111,10 @@ export function runAggregate(db: Database, d: Dataset, m: Mapping, question: str
   const fitted=linearTrend(points.map(p=>{const x=timeIndex(p.label,period);return {x:x??NaN,y:p.value}}).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)))
   if(fitted) trend={...fitted,period}
  }
- const stats=rows(db,scope+' SELECT (SELECT COUNT(*) FROM selected), (SELECT COUNT(*) FROM scoped WHERE label IS NULL) + (SELECT COUNT(*) FROM selected WHERE NOT ('+valid+'))',params)[0]
- return {scope:rowScope ? structuredClone(rowScope) : undefined,id,question,mapping:structuredClone(m),points,usedRows:points.reduce((n,p)=>n+p.rowIds.length,0),matched:Number(stats[0]),skipped:Number(stats[1]),createdAt:new Date().toISOString(),datasetHash:d.fingerprint,finding:summarize(points,m.unit,Boolean(trend)),sql:preamble(d)+sql,parameters:params as (string|number|null)[],operations:['SQLite / sql.js 真实执行参数化只读查询', '数据快照：'+d.fingerprint, aggregateNames[m.aggregate]+'；空值不替换为零', 'SQL 列映射及参数见下方，来源记录号对应当前快照'],...(trend?{trend}:{})}
+ const stats=rows(db,scope+(m.tagSeparator
+  ? ' SELECT (SELECT COUNT(DISTINCT _record) FROM selected), (SELECT COUNT(*) FROM filtered WHERE _record NOT IN (SELECT _record FROM scoped WHERE label IS NOT NULL)) + (SELECT COUNT(DISTINCT _record) FROM selected WHERE NOT ('+valid+'))'
+  : ' SELECT (SELECT COUNT(*) FROM selected), (SELECT COUNT(*) FROM scoped WHERE label IS NULL) + (SELECT COUNT(*) FROM selected WHERE NOT ('+valid+'))'),params)[0]
+ return {scope:rowScope ? structuredClone(rowScope) : undefined,id,question,mapping:structuredClone(m),points,usedRows:m.tagSeparator?new Set(points.flatMap(p=>p.rowIds)).size:points.reduce((n,p)=>n+p.rowIds.length,0),matched:Number(stats[0]),skipped:Number(stats[1]),createdAt:new Date().toISOString(),datasetHash:d.fingerprint,finding:summarize(points,m.unit,Boolean(trend)),sql:preamble(d)+sql,parameters:params as (string|number|null)[],operations:['SQLite / sql.js 真实执行参数化只读查询', '数据快照：'+d.fingerprint, aggregateNames[m.aggregate]+'；空值不替换为零', ...(m.tagSeparator?[tagNote(m.tagSeparator)]:[]), 'SQL 列映射及参数见下方，来源记录号对应当前快照'],...(trend?{trend}:{})}
 }
 export function runExplore(db: Database,d: Dataset,s: ExploreSpec): ExploreResult {
  if(!['line','bar','scatter','heatmap','pie','table'].includes(s.kind) || !['label','desc'].includes(s.sort) || !Number.isInteger(s.limit) || s.limit<1 || s.limit>MAX_GROUPS) throw new Error('图表配置无效')
@@ -114,7 +124,17 @@ export function runExplore(db: Database,d: Dataset,s: ExploreSpec): ExploreResul
  let baseSql='', columns:string[]=[], valid=''
  const filtered='FROM data'+(filters.length?' WHERE '+filters.join(' AND '):'')
  const total=Number(rows(db,'SELECT COUNT(*) '+filtered,params)[0][0])
- if(s.kind==='scatter') {
+ let tagCountSql=''
+ if(s.tagSeparator){
+  if(!['bar','line','table'].includes(s.kind)||!['count','distinct'].includes(s.aggregate)||s.bucket!=='none')
+    throw new Error('单标签统计请选择柱状图、折线图或结果表，按记录数或去重数计算。')
+  const scope=tagScope(s.tagSeparator,x,col(d,s.metric),filters.length?' WHERE '+filters.join(' AND '):'')
+  params.push(s.tagSeparator)
+  valid="label IS NOT NULL"+(s.aggregate==='distinct'?" AND NULLIF(TRIM(raw_value), '') IS NOT NULL":'')
+  columns=['单标签 · '+s.x,aggregateNames[s.aggregate]+' · '+s.metric]
+  tagCountSql=scope+' SELECT COUNT(DISTINCT _record) FROM scoped WHERE '+valid
+  baseSql=scope+' SELECT label, '+agg('raw_value',s.aggregate)+' AS value, GROUP_CONCAT(_record) FROM scoped WHERE '+valid+' GROUP BY label ORDER BY '+(s.sort==='desc'?'value DESC, label':'label')
+ }else if(s.kind==='scatter') {
   const y=col(d,s.y); if(s.x===s.y)throw new Error('散点图需要选择两个不同的数值字段')
   valid='strict_number('+x+') IS NOT NULL AND strict_number('+y+') IS NOT NULL'
   baseSql='SELECT strict_number('+x+'), strict_number('+y+'), CAST(_record AS TEXT) '+filtered+(filters.length?' AND ':' WHERE ')+valid+' ORDER BY _record';columns=[s.x,s.y]
@@ -138,7 +158,7 @@ export function runExplore(db: Database,d: Dataset,s: ExploreSpec): ExploreResul
  const output=rows(db,sql,params);const truncated=output.length>s.limit; const limited=output.slice(0,s.limit)
  if(limited.some(r=>r.slice(0,-1).some(v=>typeof v==='number'&&!Number.isFinite(v))))throw new Error('计算结果超出有效数值范围，请缩小范围或核对单位')
  // Count valid rows independently; do not confuse display limits with excluded data.
- const validCount=Number(rows(db,'SELECT COUNT(*) '+filtered+(filters.length?' AND ':' WHERE ')+valid,s.filter?[s.value]:[])[0][0])
+ const validCount=tagCountSql?Number(rows(db,tagCountSql,params)[0][0]):Number(rows(db,'SELECT COUNT(*) '+filtered+(filters.length?' AND ':' WHERE ')+valid,s.filter?[s.value]:[])[0][0])
  // Pearson r over every valid pair in the filtered scope, not just the plotted
  // page. Centering happens in SQL (AVG OVER) so large offsets do not cancel.
  let correlation: Correlation | undefined

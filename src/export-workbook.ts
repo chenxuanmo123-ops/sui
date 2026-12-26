@@ -1,3 +1,4 @@
+import { tagNote } from './tag-groups'
 // Export the calculated result area as a spreadsheet. Every number here is
 // copied from `result.points` / `dataset`; nothing is rounded, filled in or
 // recomputed. Columns mirror ResultTable so the file and the on-screen table
@@ -134,6 +135,7 @@ export function resultMetaRows(result: Analysis, opts: ResultExportOptions = {},
     ['时间分桶', bucketText(mapping)],
     ['附加条件', mapping.conditions?.length ? mapping.conditions.map(c => conditionText(c, opts)).join('；') : '无'],
   )
+  if (mapping.tagSeparator) rows.push(['标签统计', tagNote(mapping.tagSeparator)])
   if (mapping.rate) {
     rows.push(
       ['分子定义', field(opts, mapping.metric) + ' = ' + JSON.stringify(mapping.rate.successValue)],
@@ -164,7 +166,7 @@ export function bundleSummaryRows(dataset: Dataset, bundle: AnalysisBundle): Cel
       result.mapping.unit || '单位未声明',
       result.points.length,
       result.usedRows,
-      result.points.reduce((total, point) => total + point.rowIds.length, 0),
+      result.mapping.tagSeparator ? result.usedRows : result.points.reduce((total, point) => total + point.rowIds.length, 0),
       result.datasetHash === dataset.fingerprint ? '是' : '否',
     ])
   })

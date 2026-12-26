@@ -1,3 +1,4 @@
+import { tagDelimiter, tagNote } from './tag-groups';
 import { readAnalysisStream, StreamInterruptedError, type AnalysisEvent } from './analysis-stream';
 import { auditMonths, wantsMedian } from './monthly-audit';
 import { analyze, profileDataset, formatNumber } from './data';
@@ -35,7 +36,7 @@ export type TaskProgress = { taskId: string; title: string; index: number; total
 export type ExecutionOptions = { signal?: AbortSignal; onProgress?: (event: TaskProgress) => void };
 export type ExploreExecution = { taskId: string; title: string; result: ExploreResult };
 export type PlanExecution = { results: Analysis[]; explores: ExploreExecution[]; failures: { taskId: string; title: string; error: string }[]; cancelled?: boolean; pendingTaskIds?: string[] };
-export type PlanResponse = { scope?: AnalysisScope; plan: Plan; datasetHash: string; model: string; providerName: string; generatedAt: string; references?: ReferenceExcerpt[]; tools?: { round?: number; term: string; title: string; source: string; url: string; error?: string }[]; toolNote?: string };
+export type PlanResponse = { counts?: {field:string; missing:number}[]; scope?: AnalysisScope; plan: Plan; datasetHash: string; model: string; providerName: string; generatedAt: string; references?: ReferenceExcerpt[]; tools?: { round?: number; term: string; title: string; source: string; url: string; error?: string }[]; toolNote?: string };
 export type Fact = { roles?: string[]; comparison?: 'median' | 'total'; pairedWith?: string; id: string; text: string; taskId: string; analysisId: number; label?: string };
 /** A completed turn sent back for continuity. It carries no raw rows and is
  * explicitly not evidence for later plans; every new number is recomputed. */
@@ -81,7 +82,8 @@ export function datasetContext(dataset: Dataset, samples: boolean, categories = 
     }
     const confirmedRole = confirmedRoles[p.key];
     const label = labels?.[p.key];
-    return { field: p.key, ...(label && label !== p.key ? { label } : {}), typeCandidate: p.kind, missing: p.missing, nonempty: p.nonempty, numeric: p.numeric, ...(samples ? { examples: values } : {}), ...(categoryValues ? { categoryValues, categoryValuesComplete: true } : {}), ...(confirmedRole ? { confirmedRole } : {}) };
+    const tagSeparator = tagDelimiter(dataset,p.key);
+    return { field: p.key, ...(tagSeparator ? {tagSeparator} : {}), ...(label && label !== p.key ? { label } : {}), typeCandidate: p.kind, missing: p.missing, nonempty: p.nonempty, numeric: p.numeric, ...(samples ? { examples: values } : {}), ...(categoryValues ? { categoryValues, categoryValuesComplete: true } : {}), ...(confirmedRole ? { confirmedRole } : {}) };
   }) };
 }
 const IDEMPOTENT_RETRY_PATHS = new Set(['plan', 'repair-plan', 'review']);
@@ -345,7 +347,7 @@ export function evidenceFacts(plan: Plan, results: Analysis[], dataset?: Dataset
         ...(p.value === extrema[0].value ? ['最低'] : []),
         ...(p.value === extrema.at(-1)!.value ? ['最高'] : []),
       ];
-      const text = task.title + '；口径=' + JSON.stringify(r.mapping) + '；分组=' + p.label + '；结果=' + formatNumber(p.value, 8) + (r.mapping.unit ? ' ' + r.mapping.unit : '（单位未确认）') + (p.rate ? '；分子=' + p.rate.numerator + '；分母=' + p.rate.denominator + '；排除未知或缺失结果=' + p.rate.excluded : '') + '；来源记录数=' + p.rowIds.length + (r.scope ? '；追问范围=' + JSON.stringify(r.scope.label) + '；锁定来源分析=' + r.scope.parentAnalysisId + '；锁定匹配行数=' + r.scope.rowIds.length : '') + '；数据快照=' + r.datasetHash;
+      const text = task.title + (r.mapping.tagSeparator ? '；'+tagNote(r.mapping.tagSeparator) : '') + '；口径=' + JSON.stringify(r.mapping) + '；分组=' + p.label + '；结果=' + formatNumber(p.value, 8) + (r.mapping.unit ? ' ' + r.mapping.unit : '（单位未确认）') + (p.rate ? '；分子=' + p.rate.numerator + '；分母=' + p.rate.denominator + '；排除未知或缺失结果=' + p.rate.excluded : '') + '；来源记录数=' + p.rowIds.length + (r.scope ? '；追问范围=' + JSON.stringify(r.scope.label) + '；锁定来源分析=' + r.scope.parentAnalysisId + '；锁定匹配行数=' + r.scope.rowIds.length : '') + '；数据快照=' + r.datasetHash;
       return {
         id: task.id + ':fact' + j, roles, taskId: task.id, analysisId: r.id, label: p.label,
         ...(check ? { pairedWith: check.pairedWith, comparison: median ? 'median' as const : 'total' as const } : {}),

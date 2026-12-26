@@ -1,3 +1,4 @@
+import { tagDefaults } from './tag-groups'
 import { aggregateNames, compareLabels, formatNumber, numberValue } from './data'
 import type { Dataset, Mapping } from './data'
 import { inspectQuality } from './preparation'
@@ -474,16 +475,19 @@ export function buildCheckup(dataset: Dataset, overrides: CheckupOverrides = {},
 
   if (!primary && categories.length) {
     const category = categories[0]
+    const tags = tagDefaults(dataset,category.key)
+    const byId = tags.aggregate === 'distinct'
+    const countLabel = byId ? '去重问题数' : '记录数'
     add({
       id: `count:${category.key}`,
       kind: 'count',
-      title: `记录主要集中在哪些${name(category.key)}`,
-      question: `按${name(category.key)}分组，统计每组的记录数。`,
-      why: `${name(category.key)}有 ${formatNumber(category.unique, 0)} 个不同取值；当前没有稳定的数值指标，因此只做记录数分布。`,
+      title: tags.tagSeparator ? `哪些标签的${countLabel}最多` : `记录主要集中在哪些${name(category.key)}`,
+      question: tags.tagSeparator ? `按 ${category.key} 拆分单个标签，统计各标签的${countLabel}。` : `按${name(category.key)}分组，统计每组的记录数。`,
+      why: tags.tagSeparator ? `按“${tags.tagSeparator}”拆开 ${name(category.key)}，${byId ? "每个标签内按 "+tags.metric+" 去重" : "同一行的重复标签只计一次"}。一条记录可以属于多个标签。` : `${name(category.key)}有 ${formatNumber(category.unique, 0)} 个不同取值；当前没有稳定的数值指标，因此只做记录数分布。`,
       chart: 'bar',
       execution: {
         kind: 'aggregate',
-        mapping: baseMapping({ x: category.key, metric: category.key, aggregate: 'count', unit: '条' }),
+        mapping: baseMapping({ x: category.key, metric: category.key, aggregate: 'count', unit: byId ? '个问题' : '条', ...tags }),
       },
     })
   }

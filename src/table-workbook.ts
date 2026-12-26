@@ -1,3 +1,4 @@
+import { tagNote } from './tag-groups'
 import type { Dataset } from './data'
 import type { ExploreResult } from './analytics'
 import type { reconcile } from './reconcile'
@@ -38,7 +39,7 @@ export function exploreWorkbook(data:Dataset,result:ExploreResult):WorkbookJob{
   })
   return {name:'数鉴-探索结果.xlsx',sheets:[
     {name:'计算结果',rows:[result.columns,...result.rows]},
-    {name:'计算口径',rows:[['文件',data.title],['数据指纹',data.fingerprint],['SQL',result.sql],['绑定参数',JSON.stringify(result.parameters)]]},
+    {name:'计算口径',rows:[['文件',data.title],['数据指纹',data.fingerprint],...(result.spec.tagSeparator?[['标签统计',tagNote(result.spec.tagSeparator)]]:[]),['SQL',result.sql],['绑定参数',JSON.stringify(result.parameters)]]},
     source
   ]}
 }

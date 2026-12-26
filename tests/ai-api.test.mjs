@@ -1,3 +1,5 @@
+import { missingAnswer } from '../server/profile-answer.mjs';
+import { bindTagGrouping } from '../server/tag-plan.mjs';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -662,9 +664,65 @@ test('复核极值时区分时间顺序与大小顺序',async()=>{
   } finally { await close(server); await close(upstream); }
 })
 
-test('checkPlan：元信息问题按提示词写入 assumptions 且无任务时视为有效回答', () => {
+test('checkPlan：无任务时不能用模型自述代替体检计数', () => {
   const metaAnswer = { ...clone(plan), goal: '核对 start 与 frame 空值数量', tasks: [], questions: [], fieldRoles: [], assumptions: ['字段概览显示 start 有 4 条空值、frame 有 8 条空值，均未补零。'] };
-  assert.doesNotThrow(() => checkPlan(metaAnswer, dataset));
+  assert.throws(() => checkPlan(metaAnswer, dataset), /计划未提供问题或任务/);
   const completelyEmpty = { ...clone(plan), tasks: [], questions: [], assumptions: [], limitations: [] };
   assert.throws(() => checkPlan(completelyEmpty, dataset), /计划未提供问题或任务/);
+});
+
+test('全表空值只读本表计数，按字段名或别名定位，拒绝无关、含糊和限定范围的问题', async () => {
+  const ds = { hash: dataset.hash, rowCount: 731, columns: [
+    { field:'cnt', missing:0, label:'租车量' }, { field:'temp(℃)', missing:3 }
+  ] };
+  const expected = [{field:'cnt',missing:0},{field:'temp(℃)',missing:3}];
+  assert.deepEqual(missingAnswer('cnt 和 temp(℃) 这两列各有多少空值？',ds),expected);
+  assert.deepEqual(missingAnswer('cnt 这一列有空的吗？有多少条？',ds),expected.slice(0,1));
+  for (const q of ['租车量和 temp(℃) 各有多少空值？','全表哪些字段有缺失值？','cnt、temp(℃) 是否完整？'])
+    assert.deepEqual(missingAnswer(q,ds),expected);
+  for (const q of ['cnt 按月统计缺失值','2011 年 cnt 有多少空值','cnt 和 other 有多少空值','cnt 缺失率','cnt 有 99 条空值','cnt 平均值','cnt 为空的行有哪些？']) {
+    assert.equal(missingAnswer(q, ds), undefined, q);
+  }
+  assert.equal(missingAnswer('cnt 有多少空值', {columns:[{field:'cnt'}]}),undefined);
+  assert.equal(missingAnswer('cnt 有多少空值', {...ds,rowCount:1,columns:[{field:'cnt',missing:2}]}),undefined);
+  const server=createServer(isolatedHandler([{id:'test',name:'test',model:'test',apiKey:'test',baseURL:'http://127.0.0.1:1'}]));
+  const url=await listen(server);
+  try {
+    const response=await fetch(url+'/api/ai/plan',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({providerId:'test',question:'cnt 有多少空值？',dataset:ds})});
+    const result=await response.json();
+    assert.equal(response.status,200);
+    assert.deepEqual(result.counts,[expected[0]]);
+    assert.equal(result.datasetHash,ds.hash);
+    assert.equal(result.plan.assumptions.length,0);
+  } finally { await close(server); }
+});
+
+test('标签计数绑定真实分隔符和问题编号，明确要求原始组合时不拆', () => {
+  const ds=sanitizeDataset({hash:dataset.hash,columns:[{field:'tags',tagSeparator:'|'},{field:'question_id'},{field:'title',tagSeparator:'x'}]});
+  assert.equal(ds.columns[2].tagSeparator,undefined);
+  const t=clone(plan);
+  t.tasks[0]={id:'tags',title:'记录数',rationale:'按标签查看',chart:'bar',mapping:{
+    x:'tags',metric:'tags',aggregate:'count',conditions:[],timeBucket:'none',unit:'条',filter:'',value:'',from:'',to:'',tagSeparator:','}};
+  t.tasks.push({id:'extra',title:'标签占比',rationale:'占比',chart:'pie',pie:{x:'tags',metric:'question_id',aggregate:'count',filter:'',value:''}});
+  t.questions=['要拆分标签吗？','仅统计本月吗？'];
+  const filtered=clone(t);
+  filtered.tasks[0].mapping.filter='title';
+  filtered.tasks[0].mapping.value='demo';
+  assert.throws(()=>bindTagGrouping(filtered,ds,'按标签统计问题数'),/饼图/);
+  filtered.tasks.pop();
+  bindTagGrouping(filtered,ds,'按标签统计问题数');
+  assert.equal(filtered.tasks[0].mapping.value,'demo');
+  assert.equal(filtered.tasks[0].mapping.aggregate,'distinct');
+  bindTagGrouping(t,ds,'按标签 tags 统计问题数量，看看哪个标签最火。');
+  assert.equal(t.tasks.length,1);
+  assert.deepEqual(t.questions,['仅统计本月吗？']);
+  const m=checkPlan(t,ds).tasks[0].mapping;
+  assert.equal(m.tagSeparator,'|');
+  assert.equal(m.metric,'question_id');
+  assert.equal(m.aggregate,'distinct');
+  m.tagSeparator=',';
+  assert.throws(()=>checkPlan(t,ds),/分隔符/);
+  bindTagGrouping(t,ds,'按原始标签组合统计问题数');
+  assert.equal(t.tasks[0].mapping.tagSeparator,undefined);
 });
