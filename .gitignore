@@ -29,3 +29,7 @@ demo-data/*/*.csv.gz
 
 # 每轮改动前的完整工作副本备份；只留本机，不入 Git。
 backups/
+
+/CLAUDE.md
+/design/
+/demo-data/_download/

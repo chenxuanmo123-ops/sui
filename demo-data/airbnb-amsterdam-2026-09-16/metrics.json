@@ -1,6 +1,6 @@
 {
   "source_url": "https://data.insideairbnb.com/the-netherlands/north-holland/amsterdam/2026-09-16/data/listings.csv.gz",
-  "data_file": "C:\\Users\\asus\\OneDrive\\文档\\ChatGPT\\AI Web 大赛\\demo-data\\airbnb-amsterdam-2026-09-16\\data\\listings.csv",
+  "data_file": "data/listings.csv",
   "data_sha256": "d6eabb54c664de6d10ee5709e71e2cb194f093d1d9777518f654bf3e45444ffe",
   "rows": 10612,
   "columns": 90,

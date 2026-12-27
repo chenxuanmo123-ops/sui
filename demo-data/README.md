@@ -103,4 +103,4 @@ sha256sum tests/fixtures/owid-China-2015-2022.csv \
   demo-data/bike-sharing-daily-labeled.csv
 ```
 
-四条输出应与第 1 节一致。演示脚本、评分点对应和答辩口径见 [演示与讲解手册](../docs/演示与讲解手册.md)；来源登记与报告引用规则见 [数据出处与引用说明](../docs/数据出处与引用说明.md)。
+四条输出应与第 1 节一致。来源登记与报告引用规则见 [数据出处与引用说明](../docs/数据出处与引用说明.md)。

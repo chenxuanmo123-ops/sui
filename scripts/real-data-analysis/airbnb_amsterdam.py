@@ -202,7 +202,7 @@ def main() -> None:
 
     metrics = {
         "source_url": args.source_url,
-        "data_file": str(data_path),
+        "data_file": data_path.relative_to(out_dir).as_posix() if data_path.is_relative_to(out_dir) else data_path.name,
         "data_sha256": sha256(data_path),
         "rows": int(len(df)),
         "columns": int(original_columns),
